@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Over/Under Test Planner</title>
-<meta name="description" content="FILM 393 · Step-by-step designer for the over/under exposure test: build your ladder, meter it, log it, analyze it.">
+<meta name="description" content="FILM 393 · Plan, shoot and review the over/under exposure test, one step at a time.">
 <style>
 :root{
   --bg:#ffffff; --paper:#ffffff; --ink:#1d1b18; --muted:#5f5b55; --line:#dcdcdc; --soft:#f5f5f3;
@@ -361,7 +361,7 @@ function merge(a,b){
 let saveWarned=false;
 function save(){
   try{ localStorage.setItem(KEY,JSON.stringify(S)); saveWarned=false; }
-  catch(e){ if(!saveWarned){ saveWarned=true; alert('Autosave failed (browser storage is full or blocked — often the photo is too big). Use "Export group file" on the last step to keep your work.'); } }
+  catch(e){ if(!saveWarned){ saveWarned=true; alert('Autosave failed. The browser storage is full or blocked. Often the photo is too big. Use "Export group file" on the last step to keep your work.'); } }
   if(typeof scheduleSync==='function') scheduleSync();
 }
 function getP(path){ return path.split('.').reduce((o,k)=>o==null?undefined:o[k],S); }
@@ -403,8 +403,8 @@ function P(){
     headroom: c.headroom===''||c.headroom==null?3:Number(c.headroom)
   };
 }
-/* One take. Order of tools, per class rules: shutter angle → scrims → frame rate → lens (last resort).
-   Half-stops: shutter angle if the camera has that exact angle → single scrim → lens split (last resort). */
+/* One take. Order of tools (Inde, 2026-12-13): shutter angle → frame rate → scrims. The lens stays at N.
+   Half-stops: shutter angle if the camera has that exact angle → frame rate → single scrim. */
 /* Camera angles the math may use: every angle on the group's list, or (if the camera takes any angle)
    half-stop steps. Angles within ~3% count as their exact value (e.g. 356° ≈ 360°); the check uses the real angle. */
 function angleCands(A0,p){
@@ -417,7 +417,7 @@ function pKey(p){ return [p.speed,p.F0,p.aList&&p.aList.join(','),p.minA,p.maxA,
 const MEMO=new Map();
 function memo(k,f){ if(MEMO.has(k)) return MEMO.get(k); if(MEMO.size>20000) MEMO.clear(); const v=f(); MEMO.set(k,v); return v; }
 /* One take: search every angle on the list × frame rate × scrims for the closest fit.
-   Preference: shutter angle, then scrims, then frame rate; the lens only if nothing else works. */
+   Preference: shutter angle, then frame rate, then scrims. The lens never moves off N. */
 function solveRung(o,A0,D0,G0,p){
   return memo('r|'+pKey(p)+'|'+[o,A0,D0,G0].join('|'),()=>{
     if(Math.abs(o)<EPS) return {o,s:p.sN,angle:A0,F:p.F0,D:D0,G:G0,ok:true};
@@ -435,13 +435,13 @@ function solveRung(o,A0,D0,G0,p){
             const x=Math.round(restHalf), G=G0-x;
             if(G<0||G>p.Gmax) continue;
             const err=Math.abs(restHalf-x)/2; if(err>TOL) continue;
-            const cost=err*30+3*Math.abs(log2(F/p.F0))+20*Math.abs(dI)+0.5*Math.abs(D-D0)+0.4*Math.abs(G-G0)+0.01*Math.abs(log2(a/A0));
+            const cost=err*30+0.3*Math.abs(log2(F/p.F0))+20*Math.abs(dI)+3*Math.abs(D-D0)+2.5*Math.abs(G-G0)+0.01*Math.abs(log2(a/A0));
             if(!best||cost<best.cost) best={o,s,angle:a,F,D,G,ok:true,cost};
           }
         }
       }
     };
-    tryIris(false); if(!best) tryIris(true);
+    tryIris(false); /* the lens stays at N: no iris fallback */
     return best||{o,s:p.sN,angle:A0,F:p.F0,D:D0,G:G0,ok:false};
   });
 }
@@ -449,9 +449,9 @@ function ladderCost(A0,D0,G0,p){
   let cost=0; const rows=RUNGS.map(o=>solveRung(o,A0,D0,G0,p));
   for(const r of rows){
     if(!r.ok) cost+=1000;
-    cost+=3*Math.abs(log2(r.F/p.F0));
+    cost+=0.3*Math.abs(log2(r.F/p.F0));
     cost+=20*Math.abs(r.s-p.sN);
-    cost+=0.5*Math.abs(r.D-D0)+0.4*Math.abs(r.G-G0);
+    cost+=3*Math.abs(r.D-D0)+2.5*Math.abs(r.G-G0);
   }
   const light=log2(180/A0)+D0+0.5*G0;
   cost+=1.0*Math.max(0,light)+0.3*Math.abs(log2(A0/180));
@@ -546,7 +546,7 @@ function ladder(){
       if(r.D>p.Dmax||r.D<0) r.problems.push('You only have '+p.Dmax+' double scrim'+(p.Dmax===1?'':'s')+'.');
       if(r.G>p.Gmax||r.G<0) r.problems.push('You only have '+p.Gmax+' single scrim'+(p.Gmax===1?'':'s')+'.');
       r.match=Math.abs(r.actual-r.o)<0.09;
-      if(!r.edited&&r.calc&&!r.calc.ok) r.problems.push('Can’t reach this take from these starting settings with shutter, scrims and frame rate alone. Try a different starting angle on step 4.');
+      if(!r.edited&&r.calc&&!r.calc.ok) r.problems.push('Can’t reach this take from these starting settings with shutter angle, frame rate and scrims. Try a different starting angle on step 4.');
       r.how=howText(r,b,p);
     }
     const sc=r.D==null?'? scrims':((r.D||r.G)?[r.D?r.D+' double'+(r.D>1?'s':''):'',r.G?r.G+' single'+(r.G>1?'s':''):''].filter(Boolean).join(' + '):'no scrims');
@@ -585,7 +585,10 @@ function stepMeter(){
   const calcTag=on=>on?' <span class="pill neutral">calculated</span>':' <span class="pill warn">your choice</span>';
   const pl=x=>x>1+EPS||Math.abs(x)<EPS?'s':'';
   const ws=`<h2>Part 1 · Your starting settings</h2>
-  <p>The N take needs settings that leave <b>room to go 5 stops brighter and 5 stops darker without touching the lens</b>. Brighter takes come from opening the shutter and <b>pulling scrims out</b>, so those scrims have to be <b>in the light at N</b>. Based on the math, here are your starting settings. You can change any of them, and everything below recalculates as you type.</p>
+  <p>The N take needs room to go <b>5 stops brighter</b> and <b>5 stops darker</b>. The lens never moves.</p>
+  <p>Exposure changes in this order:</p>
+  <ol style="margin:0 0 12px;padding-left:22px"><li><b>Shutter angle</b> first.</li><li><b>Frame rate</b> second.</li><li><b>Scrims</b> last.</li></ol>
+  <p>To pull a scrim out for a brighter take, it has to be <b>in the light at N</b>. The page has worked out your starting settings. You can change any of them. Everything below updates as you type.</p>
   <div class="card key"><div class="grid3">
     ${field(`${p.speed?'Shutter speed':'Shutter angle'} at N${calcTag(b.auto.A)}`,sel(p.speed?'start.den0':'start.A0',angleOpts))}
     ${field(`<span class="scrim-sw red"></span>Doubles in the light at N${calcTag(b.auto.D)}`,`<input type="number" step="1" inputmode="numeric" class="calc" data-bind="start.D0" data-num="1" data-r="1" value="${esc(S.start.D0??'')}" placeholder="${b.calc.D0}">`,b.auto.D?`Calculated: <b>${b.calc.D0}</b>. Type a number to change it.`:`The calculated number was ${b.calc.D0}.`)}
@@ -594,25 +597,25 @@ function stepMeter(){
   ${!b.auto.A||!b.auto.D||!b.auto.G?'<div class="row noprint" style="margin-top:10px"><button class="btn small" data-act="resetStart">Go back to the calculated settings</button></div>':''}</div>
   <div class="card"><span class="label">The math, worked out for your settings</span>
     <ol class="steps-list">
-      <li><div><b>Room to go brighter with the shutter:</b> from ${fmtAng(b.A0)} up to ${fmtAng(p.maxA)} is <b>${fmtStops(k1,false)} stop${pl(k1)}</b> (each doubling is +1).</div></li>
+      <li><div><b>Brighter with the shutter:</b> ${fmtAng(b.A0)} up to ${fmtAng(p.maxA)} = <b>${fmtStops(k1,false)} stop${pl(k1)}</b>. Each doubling of the angle is +1 stop.</div></li>
       <li><div><b>Still needed for N+5:</b> 5 − ${fmtStops(k1,false)} = <b>${fmtStops(need,false)} stop${pl(need)}</b>.</div></li>
-      <li><div><b>Scrims you can pull out:</b> ${b.D0} double${b.D0===1?'':'s'} (1 stop each)${p.Gmax?` + ${b.G0} single${b.G0===1?'':'s'} (½ stop each)`:''} = <b>${fmtStops(pull,false)} stop${pl(pull)}</b>.${upFps>EPS?` The last <b>${fmtStops(upFps,false)}</b> will come from lowering the frame rate.`:' That’s enough: the brighter takes don’t need a frame-rate change.'}</div></li>
-      <li><div><b>Room to go darker:</b> the shutter can close <b>${fmtStops(k3,false)}</b> stop${pl(k3)} (down to ${fmtAng(p.minA)}, the smallest angle on your list), and you have <b>${left}</b> more double${left===1?'':'s'} to add, for about <b>${fmtStops(k3+left,false)}</b> stop${pl(k3+left)}.${k3+left>=5-0.06?' That reaches N−5.':` The last ${fmtStops(5-k3-left,false)} will come from raising the frame rate.`}</div></li>
-      <li><div><b>Extra light needed:</b> starting at ${fmtAng(b.A0)} instead of 180° costs ${fmtStops(log2(180/b.A0),false)} stop${pl(log2(180/b.A0))}, plus ${fmtStops(pull,false)} for the scrims, for a total of <b>${fmtStops(lightNeed,false)} stop${pl(lightNeed)}</b> (${Math.round(Math.pow(2,lightNeed)*10)/10}× the light of a normal 180° setup with no scrims).
-        ${lightNeed>p.headroom+EPS?`<div class="bad" style="margin:8px 0 0">That’s more than the ${fmtStops(p.headroom,false)} stops of extra light you measured on step 2. Choose a larger starting angle, or bring a bigger light.</div>`:`<div class="good" style="margin:8px 0 0">You measured ${fmtStops(p.headroom,false)} stops of extra light on step 2, so this works.</div>`}</div></li>
+      <li><div><b>Then frame rate, then scrims:</b>${upFps>EPS?` lowering the frame rate gives <b>${fmtStops(upFps,false)}</b>, then`:''} pulling out the scrims in the light at N gives the last <b>${fmtStops(pull,false)} stop${pl(pull)}</b>: ${b.D0} double${b.D0===1?'':'s'} (1 stop each)${p.Gmax?` + ${b.G0} single${b.G0===1?'':'s'} (½ stop each)`:''}.</div></li>
+      <li><div><b>Darker:</b> the shutter can close <b>${fmtStops(k3,false)}</b> stop${pl(k3)} (down to ${fmtAng(p.minA)}, your smallest angle). You have <b>${left}</b> more double${left===1?'':'s'} to add. Shutter plus scrims give about <b>${fmtStops(k3+left,false)}</b> stop${pl(k3+left)}.${k3+left>=5-0.06?' That reaches N−5.':` Raising the frame rate gives the other ${fmtStops(5-k3-left,false)}.`}</div></li>
+      <li><div><b>Extra light needed:</b> starting at ${fmtAng(b.A0)} instead of 180° costs ${fmtStops(log2(180/b.A0),false)} stop${pl(log2(180/b.A0))}. The scrims cost ${fmtStops(pull,false)}. Total: <b>${fmtStops(lightNeed,false)} stop${pl(lightNeed)}</b>. That is ${Math.round(Math.pow(2,lightNeed)*10)/10}× the light of a 180° setup with no scrims.
+        ${lightNeed>p.headroom+EPS?`<div class="bad" style="margin:8px 0 0">You only measured ${fmtStops(p.headroom,false)} stops of extra light on step 2. Choose a larger starting angle, or bring a bigger light.</div>`:`<div class="good" style="margin:8px 0 0">You measured ${fmtStops(p.headroom,false)} stops of extra light on step 2. This works.</div>`}</div></li>
     </ol>
   </div>
-  ${bad.length?`<div class="warn"><b>Heads up:</b> with these starting settings, ${bad.length} take${bad.length>1?'s':''} can’t be reached without moving the lens. Try a different starting angle or scrim count, or go back to the calculated settings.</div>`:'<div class="good"><b>✓ These starting settings reach every take without moving the lens.</b></div>'}
-  ${talk('<b>Check the math together.</b> Before you light, make sure everyone can explain each line above out loud: why this many scrims, and why this starting angle.')}`;
+  ${bad.length?`<div class="warn"><b>Check this:</b> with these starting settings, ${bad.length} take${bad.length>1?'s':''} can’t be reached with the lens at N. Try a different starting angle or scrim count. Or go back to the calculated settings.</div>`:'<div class="good"><b>✓ These starting settings reach every take with the lens at N.</b></div>'}
+  ${talk('<b>Check the math together.</b> Before you light, each person explains one line above out loud. Cover why this starting angle and why this many scrims.')}`;
   const baseShut=p.speed?fmtDen(360*p.F0/b.A0):fmtAng(b.A0);
   const eqDen=Math.round(360*p.F0/b.A0);
   const scrimTxt=[b.D0?`${b.D0} double scrim${b.D0>1?'s':''}`:'',b.G0?`${b.G0} single scrim`:''].filter(Boolean).join(' + ')||'no scrims';
   const rd=k=>parseReading(S.setup[k]);
   const key=rd('key'),fill=rd('fill');
   let ratio='';
-  if(key!=null&&fill!=null){ const d=key-fill; ratio=`The key side is <b>${fmtStops(Math.abs(d),false)} stop${Math.abs(d)>1+EPS?'s':''}</b> ${d>=0?'brighter':'darker'} than the fill side. That’s a lighting ratio of about <b>${(Math.round(Math.pow(2,Math.abs(d))*10)/10)}:1</b>.`; }
-  return head(4,'Starting settings. <em>Then light to N.</em>','Before you light anything, work out the settings for the N take. Then set the light <b>once</b>, using the meter, and never touch it again except to add or pull scrims.')+
-  now('Setting the N take’s shutter angle and scrims (calculated for you: check the math), then setting the light with the meter.','If you start with too few scrims in the light, the brightest takes are impossible. Starting settings that don’t match the meter make every take wrong.','your group agrees on the starting settings, the grey card spot-meters exactly '+fmtT(p.sN)+', everything is locked, and the readings at the bottom are filled in.')+
+  if(key!=null&&fill!=null){ const d=key-fill; ratio=`The key side is <b>${fmtStops(Math.abs(d),false)} stop${Math.abs(d)>1+EPS?'s':''}</b> ${d>=0?'brighter':'darker'} than the fill side. That is a lighting ratio of about <b>${(Math.round(Math.pow(2,Math.abs(d))*10)/10)}:1</b>.`; }
+  return head(4,'Starting settings. <em>Then light to N.</em>','First, check the settings for the N take. Then set the light <b>once</b> with the meter. After that, the light never moves.')+
+  now('Checking the N take’s settings, then lighting the grey card to N.','Wrong starting settings make every take wrong.','the grey card spot-meters exactly '+fmtT(p.sN)+' and everything is taped down.')+
   ws+`<h2>Part 2 · Light to N</h2>
   <div class="card key"><span class="label">Your N settings (from Part 1)</span>
    <div class="grid3">
@@ -621,38 +624,43 @@ function stepMeter(){
      <div class="stat"><span class="label">${p.speed?'Shutter speed':'Shutter angle'}</span><span class="big-num">${baseShut}</span></div>
    </div>
    <p style="margin:12px 0 0">In the key light: <b>${scrimTxt}</b>. The spot reading of the grey card should say: <span class="big-num" style="font-size:32px">${fmtT(p.sN)}</span></p></div>
-  <div class="card key"><span class="label">Dome or spot? What’s the difference</span>
+  <div class="card key"><span class="label">Spot reading and dome reading</span>
    <div class="grid2">
-     <div><p style="margin:0 0 6px"><b>Dome (incident) reading</b></p><p style="margin:0">Pop the white dome out and hold the meter <b>at the actor’s face</b>, dome pointed at the camera. It measures the light <b>arriving</b> at the actor. It doesn’t care what the actor is wearing or what color their skin is.</p></div>
-     <div><p style="margin:0 0 6px"><b>Spot reading</b> <span class="pill ok">your professor’s preferred method</span></p><p style="margin:0">Stand <b>by the camera</b> and look through the meter’s small viewfinder. Put the circle on <b>one surface</b> (the grey card, a cheek, a shirt, a wall) and press measure. It measures the light <b>bouncing off that one thing</b>. The number is the T-stop that would make that surface middle grey.</p></div>
+     <div><p style="margin:0 0 6px"><b>Spot reading</b> <span class="pill ok">we set N with this</span></p><p style="margin:0">Stand <b>by the camera</b>. Look through the meter’s small viewfinder. Put the circle on <b>one surface</b>, like the grey card or a cheek. Press measure. It reads the light <b>bouncing off that one thing</b>.</p></div>
+     <div><p style="margin:0 0 6px"><b>Dome (incident) reading</b></p><p style="margin:0">Pop the white dome out. Hold the meter <b>at the actor’s face</b>, dome pointed at the camera. It reads the light <b>arriving</b> at the actor. Clothes and skin color don’t change it.</p></div>
    </div>
-   <p style="margin:12px 0 0"><b>How they connect:</b> a spot reading of the <b>18% grey card</b> gives the same number as a dome reading at the actor, because the grey card <em>is</em> middle grey. So in this test you <b>spot-meter the grey card</b> to set N, and you can check it with the dome. Spot readings of skin, fabric and background then tell you how many stops brighter or darker each one is than the grey card.</p>
+   <p style="margin:12px 0 0"><b>How they connect:</b> the <b>18% grey card</b> is middle grey. So a spot reading of the card gives the same number as a dome reading at the actor. You set N by <b>spot-metering the grey card</b>. The dome is a double-check.</p>
   </div>
   <h3>Setup procedure</h3>
   <ol class="steps-list">
     <li><div><b>Write N at the top of every log sheet:</b> ${fmtT(p.sN)}.</div></li>
-    <li><div><b>Set the meter.</b> On the Speedmaster, choose the <b>cine mode where you type in frame rate and shutter angle</b> (called HD Cine). Set the ISO to <b>${esc(c.ei||'—')}</b>, the frame rate to <b>${fmtFps(p.F0)}</b>, the shutter angle to <b>${p.speed?`${fmtAng(b.A0)} (the same as ${fmtDen(eqDen)} of a second)`:fmtAng(b.A0)}</b>, and the filter setting to 0. <span class="hint">If your meter only takes shutter speeds, use ${fmtDen(eqDen)}.</span>${Math.abs(b.A0-180)>1?` <span class="hint">Yes, ${fmtAng(b.A0)}, not 180°. The meter has to match what the camera really does at N, or your N will be off by ${fmtStops(Math.abs(log2(180/b.A0)),false)} stop${Math.abs(log2(180/b.A0))>1.01?'s':''}.</span>`:''}</div></li>
-    <li><div><b>Put the starting scrims in the key light</b> (${scrimTxt}) before you meter. They’re part of N: pulling them out later is how you make the brighter takes.</div></li>
-    <li><div><b>Put the grey card right next to the stand-in’s face</b>, facing the camera, in the key light.</div></li>
-    <li><div><b>Spot-meter the grey card</b> from beside the camera: put the viewfinder circle fully inside the card and press measure.</div></li>
-    <li><div><b>Move the lamp until the spot reading of the grey card says exactly ${fmtT(p.sN)}.</b> Focus or spread its beam, or move it closer or farther. <b>Don’t</b> use a dimmer (tungsten turns orange) and <b>don’t</b> touch the lens. Leave yourself room: if the light is already at full power and fully focused just to reach N, you have nothing left.</div></li>
-    <li><div><b>Double-check with the dome.</b> A dome reading at the stand-in’s nose, pointed at the lens, should also say about ${fmtT(p.sN)}. If the two are more than ⅓ stop apart, check that the card is square to the camera and not catching glare, then trust the spot reading of the grey card.</div></li>
-    <li><div><b>Frame the shot</b> so the stand-in, grey card and color chart are all clearly visible in the same frame (plus any costume fabrics you chose to include).</div></li>
-    <li><div><b>Lock everything.</b> Tape the stand, the beam knob and the lamp head. Measure the distance from the light to the actor and write it down.</div></li>
+    <li><div><b>Set the meter.</b> On the Speedmaster, choose the cine mode where you type in frame rate and shutter angle (HD Cine). Set ISO <b>${esc(c.ei||'—')}</b>. Set frame rate <b>${fmtFps(p.F0)}</b>. Set shutter angle <b>${p.speed?`${fmtAng(b.A0)} (the same as ${fmtDen(eqDen)} of a second)`:fmtAng(b.A0)}</b>. Set the filter setting to 0. <span class="hint">If your meter only takes shutter speeds, use ${fmtDen(eqDen)}.</span>${Math.abs(b.A0-180)>1?` <span class="hint">Use ${fmtAng(b.A0)}, not 180°. The meter must match the camera at N. If not, N is off by ${fmtStops(Math.abs(log2(180/b.A0)),false)} stop${Math.abs(log2(180/b.A0))>1.01?'s':''}.</span>`:''}</div></li>
+    <li><div><b>Put the starting scrims in the key light:</b> ${scrimTxt}. They are part of N. Pulling them out later makes the brighter takes.</div></li>
+    <li><div><b>Put the grey card next to the stand-in’s face.</b> Face it to the camera, in the key light.</div></li>
+    <li><div><b>Spot-meter the grey card</b> from beside the camera. Keep the viewfinder circle fully inside the card. Press measure.</div></li>
+    <li><div><b>Adjust the lamp until the card reads exactly ${fmtT(p.sN)}.</b> Focus or spread the beam, or move the lamp closer or farther. <b>No dimmer:</b> it turns tungsten orange. <b>Don’t touch the lens.</b> Leave some room: if the lamp is already at full power and fully focused, you have nothing left.</div></li>
+    <li><div><b>Double-check with the dome.</b> Hold it at the stand-in’s nose, pointed at the lens. It should read about ${fmtT(p.sN)}. If they are more than ⅓ stop apart, square the card to the camera and remove any glare. Then trust the spot reading.</div></li>
+    <li><div><b>Frame the shot.</b> The stand-in, grey card and color chart must all be in frame. Add any costume fabrics you chose.</div></li>
+    <li><div><b>Lock the light.</b> Tape the stand, the beam knob and the lamp head. Measure the distance from the light to the actor. Write it down.</div></li>
     <li><div><b>Set the camera to match:</b> lens ${fmtT(p.sN)} · shutter ${baseShut} · ${fmtFps(p.F0)} frames per second · Exposure Index ${esc(c.ei||'—')} · white balance ${esc(c.wb||3200)}K · ND filter out · every automatic setting off. Write each setting on the slate.</div></li>
-    <li><div><b>Check it on the waveform.</b> The grey card should sit around <b>40–45 IRE</b>. Log profiles put it a little lower, about 38–42. <b>The meter sets N and the waveform just confirms it.</b> If the card is way off, re-check the meter’s frame rate, shutter and ISO before you touch the light.</div></li>
-    <li><div><b>Slate every take</b> with how far it is from N (N+3, N−1½…), written big enough to read in a small thumbnail. A take you can’t identify later is a take you didn’t shoot.</div></li>
+    <li><div><b>Check the waveform.</b> The waveform is a graph of brightness on the monitor. Its scale is IRE: 0 is black, 100 is white. The grey card should sit at <b>40–45 IRE</b>. Log profiles put it a little lower, about 38–42. <b>The meter sets N. The waveform only confirms it.</b> If the card is way off, re-check the meter’s frame rate, shutter and ISO before you touch the light.</div></li>
+    <li><div><b>Slate every take</b> with its distance from N (N+3, N−1½…). Write it big enough to read in a small thumbnail. A take you can’t identify later is useless.</div></li>
   </ol>
   <h3>Record spot readings around the frame</h3>
-  <p>Spot-meter each of these from beside the camera, with the meter still on the settings above. Type them the way the Speedmaster shows them, for example <span class="mono">2.8</span>, <span class="mono">4 1/3</span>, or <span class="mono">2.8 7</span> (the meter’s small number means tenths, so that’s 2.8 plus 7/10 of a stop).</p>
+  <ol style="padding-left:22px">
+    <li>Keep the meter on the settings above.</li>
+    <li>Stand beside the camera.</li>
+    <li>Spot-meter each thing listed below.</li>
+    <li>Type each reading the way the Speedmaster shows it: <span class="mono">2.8</span>, <span class="mono">4 1/3</span>, or <span class="mono">2.8 7</span>. The small number is tenths, so <span class="mono">2.8 7</span> means 2.8 plus 7/10 of a stop.</li>
+  </ol>
   <div class="grid2">
-    ${field('<b>Grey card</b> (spot reading: must read exactly N)',inp('setup.grey',{ph:'Example: '+fmtT(p.sN).slice(1),r:true}),(()=>{const v=rd('grey');if(v==null) return 'Spot-meter the grey card after locking the light and type what the meter says.';const d=v-p.sN;return Math.abs(d)<=0.17?'<span class="pill ok">✓ matches N</span>':`<span class="pill bad">✗ ${fmtStops(Math.abs(d),false)} stop${Math.abs(d)>1+EPS?'s':''} too ${d>0?'bright':'dark'}</span> Move the light ${d>0?'farther away or spread its beam':'closer or focus its beam'} until the grey card reads ${fmtT(p.sN)}.`;})())}
+    ${field('<b>Grey card</b> (spot reading: must read exactly N)',inp('setup.grey',{ph:'Example: '+fmtT(p.sN).slice(1),r:true}),(()=>{const v=rd('grey');if(v==null) return 'Lock the light. Spot-meter the grey card. Type what the meter says.';const d=v-p.sN;return Math.abs(d)<=0.17?'<span class="pill ok">✓ matches N</span>':`<span class="pill bad">✗ ${fmtStops(Math.abs(d),false)} stop${Math.abs(d)>1+EPS?'s':''} too ${d>0?'bright':'dark'}</span> Move the light ${d>0?'farther away or spread its beam':'closer or focus its beam'} until the grey card reads ${fmtT(p.sN)}.`;})())}
     ${[['key','Skin on the key side of the face'],['fill','Skin on the fill side of the face'],['bg','Background'],['hair','Hair / separation light (on the hair)']].map(([k,l])=>field(l,inp('setup.'+k,{ph:'Example: 2.8',r:true}),(()=>{const v=rd(k);if(v==null) return '';const d=v-p.sN;return Math.abs(d)<0.08?'= <b>N</b>: exactly your normal exposure.':`= <b>${fmtO(d)}</b>: ${fmtStops(Math.abs(d),false)} stop${Math.abs(d)>1+EPS?'s':''} ${d>0?'brighter':'darker'} than N (${mult(d)}).`;})())).join('')}
     ${field('Distance from light to actor',inp('setup.dist',{ph:'Example: 9 feet 4 inches'}))}
-    ${field('Light used',inp('setup.fixture',{ph:'Example: Arri 2K Fresnel, beam 3/4 focused'}))}
+    ${field('Light used',inp('setup.fixture',{ph:'Example: 2K Fresnel, beam 3/4 focused'}))}
   </div>
   ${ratio?`<div class="good">${ratio}</div>`:''}
-  ${why('Why lock everything',`<p style="margin:0">Once N is set, the only things allowed to change are the shutter angle, the frame rate and the scrims. If the light moves (a bumped stand, a lamp still warming up, a nudged dimmer), every take after that is measuring the wrong thing.</p>`)}
+  ${why('Why lock everything',`<p style="margin:0">After N is set, only three things change, in this order: shutter angle, frame rate, scrims. If the light moves, every take after that is wrong. A bumped stand, a lamp still warming up, or a nudged dimmer all count.</p>`)}
   ${words(['meter','spot','incident','ei','fps','shutter','scrim','single','dimmer','grey','waveform','ire','nd','kelvin','ratio','keyfill','slate','standin'])}`;
 }
 
@@ -669,22 +677,22 @@ function stepLadder(){
   const cell=(k,f,calcVal,label)=>{const typed=numOrNull((S.rows[k]||{})[f]);return `<input class="sm ${typed==null?'calc':''}" type="number" step="any" data-bind="rows.${k}.${f}" data-num="1" data-r="1" value="${esc(typed??'')}" placeholder="${esc(calcVal)}" aria-label="${esc(label)}">`;};
   const hint=o=>{
     const dir=o>0?'brighter':'darker';
-    let t=`You need to be <b>${fmtStops(Math.abs(o),false)} stop${Math.abs(o)>1?'s':''} ${dir}</b> than N. `;
-    if(Math.abs(o%1)>EPS) t+='The half stop: use a single scrim (pull it out to go brighter, add one to go darker), or swap a double for a single. ';
-    if(o>0) t+=`Opening the shutter from ${fmtAng(b.A0)} can give you up to ${fmtStops(k1,false)} stop${k1>1?'s':''}. After that, pull doubles out (+1 each). Frame rate is the last resort.`;
-    else t+=`Closing the shutter (each halving is −1) and adding doubles (−1 each) are your tools. Frame rate is the last resort.`;
+    let t=`This take is <b>${fmtStops(Math.abs(o),false)} stop${Math.abs(o)>1?'s':''} ${dir}</b> than N. The lens stays at N. `;
+    if(Math.abs(o%1)>EPS) t+='Half stops follow the same order: a shutter angle on your list, then frame rate, then a single scrim (½ stop). ';
+    if(o>0) t+=`<br>1. Shutter angle first: opening it from ${fmtAng(b.A0)} gives up to ${fmtStops(k1,false)} stop${k1>1?'s':''}.<br>2. Frame rate second: halving it is +1 stop.<br>3. Scrims last: pull a double out for +1 stop.`;
+    else t+=`<br>1. Shutter angle first: each halving is −1 stop.<br>2. Frame rate second: doubling it is −1 stop.<br>3. Scrims last: add a double for −1 stop.`;
     return t;
   };
-  return head(5,'Build the <em>exposure ladder.</em>','The light never moves: you change the <b>shutter angle</b>, the <b>scrims</b>, and (only if you must) the <b>frame rate</b>. The lens stays at N and there are no ND filters. Based on the math, every take is filled in from your starting settings. Check each one, and change any setting your camera can’t do.')+
-  now('Checking the settings for all 14 takes around N. They’re calculated from your starting settings on step 4 and update the moment you change anything.','On set, you’ll need to plan exposure like this in your head. Following the math for each take now is how you learn it.','all 14 takes show a green ✓ and everyone in the group can explain how each one gets its exposure (the grey line under each ✓).')+
+  return head(5,'Build the <em>exposure ladder.</em>','The light never moves. The lens stays at N. No ND filters. Exposure changes in this order: <b>1. shutter angle</b>, <b>2. frame rate</b>, <b>3. scrims</b>. Every take below is filled in from your starting settings. Check each one. Change any setting your camera can’t do.')+
+  now('Checking the settings for the 14 takes around N.','On set, you will plan exposure like this in your head.','all 14 takes show a green ✓ and everyone can explain each one.')+
   `<div class="card soft"><span class="label">All the math you need</span>
     <div class="grid2">
-      <div><b>Double the shutter angle</b> (90° → 180°) = <b>1 stop brighter</b><br><b>Halve the shutter angle</b> (180° → 90°) = <b>1 stop darker</b></div>
-      <div><b>Pull out a double scrim</b> = <b>1 stop brighter</b> · <b>add one</b> = <b>1 stop darker</b><br><b>Single scrim</b> = <b>½ stop</b> · <b>Halve the frame rate</b> (24 → 12) = <b>1 stop brighter</b></div>
+      <div><b>1. Shutter angle.</b> Double it (90° → 180°) = <b>1 stop brighter</b>. Halve it (180° → 90°) = <b>1 stop darker</b>.<br><b>2. Frame rate.</b> Halve it (24 → 12) = <b>1 stop brighter</b>. Double it (24 → 48) = <b>1 stop darker</b>.</div>
+      <div><b>3. Scrims.</b> Pull out a double = <b>1 stop brighter</b>. Add a double = <b>1 stop darker</b>. A single = <b>½ stop</b>.</div>
     </div>
-    <p class="hint" style="margin:10px 0 0">Why: exposure time = shutter angle ÷ 360 ÷ frames per second. Twice the time is twice the light, which is 1 stop.</p></div>
-  ${talk('<b>Split it up, then swap.</b> One person explains the brighter takes out loud, another the darker takes: which settings change, and how many stops each change adds up to. Everyone should be able to explain any row.')}
-  <p>Your N take (from step 4): <b>${fmtT(p.sN)} · ${p.speed?fmtDen(360*p.F0/b.A0):fmtAng(b.A0)} · ${fmtFps(p.F0)} frames per second · ${[b.D0+' double'+(b.D0===1?'':'s'),p.Gmax?b.G0+' single'+(b.G0===1?'':'s'):''].filter(Boolean).join(' + ')} in the light</b>. <span class="calc-key"></span>Blue boxes are calculated. Type in any box to change it, and the math check re-checks that take. <span class="pill ${good===14?'ok':'neutral'}">${good} of 14 takes check out</span></p>
+    <p class="hint" style="margin:10px 0 0">Why it works: exposure time = shutter angle ÷ 360 ÷ frames per second. Twice the time is twice the light. Twice the light is 1 stop.</p></div>
+  ${talk('<b>Split it up, then swap.</b> One person explains the brighter takes out loud. Another explains the darker takes. Say which settings change and how many stops each change adds.')}
+  <p>Your N take (from step 4): <b>${fmtT(p.sN)} · ${p.speed?fmtDen(360*p.F0/b.A0):fmtAng(b.A0)} · ${fmtFps(p.F0)} frames per second · ${[b.D0+' double'+(b.D0===1?'':'s'),p.Gmax?b.G0+' single'+(b.G0===1?'':'s'):''].filter(Boolean).join(' + ')} in the light</b>. <span class="calc-key"></span>Blue boxes are calculated. Type in any box to change it. The math check then re-checks that take. <span class="pill ${good===14?'ok':'neutral'}">${good} of 14 takes check out</span></p>
   <div class="tbl-wrap"><table>
     <thead><tr><th>Take</th><th>Lens T-stop</th><th>${shutHead}</th><th>Frame rate (per second)</th><th>Doubles in the light</th>${p.Gmax?'<th>Singles in the light</th>':''}<th>Record for</th><th>Math check</th><th>Prove it with the meter</th></tr></thead>
     <tbody>${rows.map(r=>{
@@ -693,19 +701,19 @@ function stepLadder(){
       const verdict=!r.complete?'<span class="pill neutral">missing a setting</span>':(r.problems.length?`<span class="pill bad">✗ ${esc(r.problems[0])}</span>`:(r.match?`<span class="pill ok">✓ lands on ${fmtO(r.actual)}</span>`:`<span class="pill bad">✗ this lands on ${fmtO(r.actual)}, not ${fmtO(r.o)}</span>`));
       return `<tr class="${r.o%1?'half':''}">
         <td class="rung">${fmtO(r.o)}<div class="how">${esc(plainO(r.o))}</div><details class="howto"><summary>How to think about it</summary><div>${hint(r.o)}</div></details></td>
-        <td style="min-width:200px"><select class="sm" data-bind="rows.${k}.s" data-r="1" aria-label="Lens T-stop for ${fmtO(r.o)}">${irisOpts.map(([v,l])=>`<option value="${v}" ${Math.abs(Number(v)-r.s)<EPS?'selected':''}>${esc(l)}</option>`).join('')}</select>${r.irisMoved?'<div><span class="pill warn">⚠︎ lens moved: avoid if you can</span></div>':''}</td>
+        <td style="min-width:200px"><select class="sm" data-bind="rows.${k}.s" data-r="1" aria-label="Lens T-stop for ${fmtO(r.o)}">${irisOpts.map(([v,l])=>`<option value="${v}" ${Math.abs(Number(v)-r.s)<EPS?'selected':''}>${esc(l)}</option>`).join('')}</select>${r.irisMoved?'<div><span class="pill warn">⚠︎ lens moved: put it back at N</span></div>':''}</td>
         <td style="min-width:92px">${cell(k,p.speed?'den':'angle',r.angle?(p.speed?Math.round(360*r.F/r.angle*10)/10:Math.round(r.angle*100)/100):'','Shutter for '+fmtO(r.o))}</td>
         <td style="min-width:80px">${cell(k,'F',fmtFps(r.F),'Frame rate for '+fmtO(r.o))}</td>
         <td style="min-width:70px">${cell(k,'D',r.D??'','Doubles for '+fmtO(r.o))}</td>
         ${p.Gmax?`<td style="min-width:70px">${cell(k,'G',r.G??'','Singles for '+fmtO(r.o))}</td>`:''}
         <td class="mono">${r.rec} sec</td>
         <td>${verdict}${r.complete&&r.match&&!r.problems.length?`<div class="how">${esc(r.how)}</div>`:''}</td>
-        <td class="meter">${r.complete?`${r.scrimChange?`After changing scrims, the grey card (meter on N settings) should spot-meter <b>${fmtT(r.incident)}</b>.<br>`:''}Meter set to ${fmtFps(r.F)} frames/sec and ${p.speed?fmtDen(r.den):fmtAng(r.angle)} → says <b>${fmtT(r.meterRec)}</b>. Lens is at ${esc(irisLabel(r.s,p.sN))}.`:'<span class="muted">—</span>'}</td>
+        <td class="meter">${r.complete?`${r.scrimChange?`After the scrim change, the grey card (meter on N settings) should spot-meter <b>${fmtT(r.incident)}</b>.<br>`:''}Meter set to ${fmtFps(r.F)} frames/sec and ${p.speed?fmtDen(r.den):fmtAng(r.angle)} → reads <b>${fmtT(r.meterRec)}</b>. Lens is at ${esc(irisLabel(r.s,p.sN))}.`:'<span class="muted">—</span>'}</td>
       </tr>`;}).join('')}</tbody></table></div>
   <div class="row noprint"><button class="btn small ghost" data-act="clearLadder">Undo my changes: go back to the calculated ladder</button></div>
-  <p class="hint">A meter number below T1 (like “T0.7”) is just the math going past the end of the meter’s scale. The meter will show it as “under”, meaning very dark. That’s expected for the darkest takes.</p>
-  ${why('How to read “Prove it with the meter”',`<p>On the day, you can <b>prove</b> each take with the Speedmaster. Type that row’s frame rate and shutter angle into the meter (same Exposure Index) and spot-meter the grey card. The meter tells you which T-stop would be a <em>normal</em> exposure at those settings. Compare that to where the lens actually is:</p><p><b>The meter says T5.6 but the lens is at T2.8, so the lens is 2 stops more open than normal. That’s N+2.</b></p><p style="margin:0">For takes where scrims go in or out, first check that the grey card’s spot reading changed by the amount you expected. Real scrims aren’t perfect: a “double” can really be ¾ or 1¼ stops. If it’s off, type the real reading on step 7 and that take’s math is corrected.</p>`)}
-  ${why('Why half-stops only near N',`<p style="margin:0">The most interesting changes happen within a stop and a half of N: where skin looks best, and where it starts to go wrong. Past ±2 stops you’re only finding the walls, so whole stops are enough.</p>`)}
+  <p class="hint">A meter number below T1 (like “T0.7”) is past the end of the meter’s scale. The meter shows it as “under”, meaning very dark. That is normal for the darkest takes.</p>
+  ${why('How to read “Prove it with the meter”',`<ol style="margin:0 0 10px;padding-left:22px"><li>Type that row’s frame rate and shutter angle into the Speedmaster. Keep the same Exposure Index.</li><li>Spot-meter the grey card.</li><li>The meter shows the T-stop for a <em>normal</em> exposure at those settings.</li><li>Compare it to the lens, which is at N.</li></ol><p><b>Example: the meter says T5.6 and the lens is at T2.8. The lens is 2 stops more open than normal. That take is N+2.</b></p><p style="margin:0">Takes with a scrim change: first check that the grey card reading changed by the amount you expected. Real scrims vary. A “double” can be ¾ or 1¼ stops. If it’s off, type the real reading on step 7. The page corrects that take’s math.</p>`)}
+  ${why('Why half-stops only near N',`<p style="margin:0">The big changes happen within 1½ stops of N. That is where skin looks best and where it starts to go wrong. Past ±2 stops you are only looking for the limits, so whole stops are enough.</p>`)}
   ${words(['ladder','rung','N','stop','shutter','fps','scrim','single','tstop','split','dof','spot','meter'])}`;
 }
 
@@ -722,7 +730,7 @@ function howText(r,b,p){
   if(dG<0) parts.push('add '+(-dG)+' single scrim'+(dG<-1?'s':'')+' ('+stopWord(dG/2)+')');
   const dI=p.sN-r.s;
   if(Math.abs(dI)>EPS) parts.push('⚠︎ '+(dI>0?'open':'close')+' the lens '+fmtStops(Math.abs(dI),false)+' stop'+(Math.abs(Math.abs(dI)-0.5)<EPS?' by setting the ring halfway between two marks':'')+' ('+fmtStops(dI)+')');
-  return parts.length?parts.join(' · '):'starting settings — this is N, your normal exposure';
+  return parts.length?parts.join(' · '):'starting settings: this is N, your normal exposure';
 }
 function stopWord(x){ return fmtStops(x)+(Math.abs(x)>1+EPS?' stops':' stop'); }
 /* How much light a rung gets compared to N, in words a 10th grader can picture */
@@ -742,47 +750,47 @@ function plainO(o){
    WORD LIST — every term, explained once, in plain language
    ============================================================ */
 const WORDS={
-  stop:['Stop','One step of light. +1 stop means twice as much light. −1 stop means half as much. Everything in this test is counted in stops.'],
-  N:['N (normal exposure)','The exposure you actually plan to shoot your film at. Every take is named by how far it is from N. N+2 is 2 stops brighter (4× the light). N−1 is 1 stop darker (half the light).'],
-  ladder:['Exposure ladder','The same shot recorded 15 times, each one a set number of stops brighter or darker than N, like the rungs of a ladder. Watching where the picture breaks tells you what your camera can handle.'],
+  stop:['Stop','One step of light. +1 stop is twice the light. −1 stop is half the light. This test counts everything in stops.'],
+  N:['N (normal exposure)','The T-stop you plan to shoot your film at. Every take is named by its distance from N. N+2 is 2 stops brighter (4× the light). N−1 is 1 stop darker (half the light).'],
+  ladder:['Exposure ladder','The same shot recorded 15 times. Each take is a set number of stops brighter or darker than N, like the rungs of a ladder. Where the picture breaks shows what your camera can handle.'],
   rung:['Rung / take','One recording in the ladder, for example the N+2 take.'],
-  tstop:['T-stop','The number on a cinema lens ring that controls how much light gets through. A smaller number (T2) lets in more light and a bigger number (T8) less. Each full mark (1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22) is exactly one stop apart.'],
+  tstop:['T-stop','The number on a cinema lens ring that sets how much light gets through. A smaller number (T2) lets in more light. A bigger number (T8) lets in less. Each full mark (1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22) is one stop apart.'],
   iris:['Iris','The opening inside the lens that you set with the T-stop ring.'],
-  split:['Split (half-stop)','Setting the lens ring exactly halfway between two marks, like between T2 and T2.8. That’s half a stop.'],
-  dof:['Depth of field','How much of the picture, from front to back, is in sharp focus. Changing the T-stop changes it, which is one reason we keep the lens at N.'],
-  shutter:['Shutter angle','How long each frame is exposed, written in degrees. 180° is normal. 360° exposes twice as long (+1 stop) and 90° half as long (−1 stop).'],
-  speed:['Shutter speed','The same idea as shutter angle, written as a fraction of a second (1/48). Some cameras use this instead of degrees.'],
-  fps:['Frame rate (frames per second, fps)','How many pictures the camera records each second. 24 is normal. Recording 12 per second at the same shutter angle exposes each picture twice as long: +1 stop.'],
-  sensorfps:['Sensor frame rate','How many frames the sensor actually captures per second. This is what changes exposure. In slow-motion menus it’s sometimes called “S&Q” (slow and quick) or “off-speed.”'],
-  ei:['Exposure Index (EI) / ISO','The sensitivity number you set on the camera and on the meter. They must match. The camera’s “native” or “base” ISO is the setting it was designed around.'],
-  rerate:['Re-rating','Choosing a different EI than the native one on purpose, to protect bright areas or dark areas.'],
-  tungsten:['Tungsten light','A classic lamp with a glowing metal filament. Its color is warm, about 3200 Kelvin.'],
-  single:['Single / double scrim','Scrim bags are color-coded: a double usually has a red rim and cuts about 1 stop. A single usually has a green rim and cuts about ½ stop. Real scrims vary a little, so you check each one with the meter.'],
-  scrim:['Scrim','A wire-mesh screen that slides into the front of a light. A double (red rim) cuts about 1 stop and a single (green rim) about ½ stop. Scrims make the light dimmer without changing its color or direction.'],
-  dimmer:['Dimmer','Turning the power down. On a tungsten light this makes the light more orange, which adds a second change to the test. We don’t use it.'],
+  split:['Split (half-stop)','Setting the lens ring halfway between two marks, like between T2 and T2.8. That is half a stop. We don’t use splits in this test: the lens stays at N.'],
+  dof:['Depth of field','How much of the picture, front to back, is in sharp focus. Changing the T-stop changes it. That is one reason the lens stays at N.'],
+  shutter:['Shutter angle','How long each frame is exposed, in degrees. 180° is normal. 360° is twice as long (+1 stop). 90° is half as long (−1 stop). In this test it is the first thing you change.'],
+  speed:['Shutter speed','Shutter angle written as a fraction of a second (1/48). Some cameras use this instead of degrees.'],
+  fps:['Frame rate (frames per second, fps)','How many pictures the camera records each second. 24 is normal. At 12 per second, with the same shutter angle, each picture is exposed twice as long: +1 stop. In this test it is the second thing you change.'],
+  sensorfps:['Sensor frame rate','How many frames the sensor really captures per second. This is the number that changes exposure. Slow-motion menus may call it “S&Q” (slow and quick) or “off-speed”.'],
+  ei:['Exposure Index (EI) / ISO','How sensitive you tell the camera and meter to be. Set the same number on both. The “native” or “base” ISO is the number the camera was built around. This test uses 800.'],
+  rerate:['Re-rating','Choosing a different EI than the native one on purpose. You do it to protect bright areas or dark areas.'],
+  tungsten:['Tungsten light','A lamp with a glowing metal filament. Its color is warm, about 3200 Kelvin.'],
+  single:['Single / double scrim','A double scrim has a red rim and cuts about 1 stop. A single scrim has a green rim and cuts about ½ stop. Real scrims vary a little, so check each one with the meter.'],
+  scrim:['Scrim','A wire-mesh screen that slides into the front of a light. It makes the light dimmer without changing its color or direction. A double (red rim) cuts about 1 stop. A single (green rim) cuts about ½ stop. In this test scrims are the last thing you change.'],
+  dimmer:['Dimmer','A control that turns the power down. On a tungsten light it also makes the light more orange. That adds a second change to the test, so we don’t use it.'],
   bead:['Bead board','A white foam board you can bounce light off to make it softer.'],
   solid:['Solid (flag)','A black cloth on a metal frame, set on a stand, that blocks light from hitting part of the set or the lens.'],
-  kelvin:['Kelvin (K) / white balance','Kelvin is the color of light. Tungsten is about 3200K. White balance tells the camera that color, so white looks white. We lock it so it can’t change.'],
-  meter:['Light meter (Sekonic Speedmaster)','A handheld tool that measures light and tells you which T-stop gives a correct exposure for the settings you type in.'],
-  incident:['Dome (incident) reading','Holding the meter at the actor with its white dome pointed at the camera. It measures the light arriving at the actor, no matter what they’re wearing.'],
-  spot:['Spot reading','Looking through the meter’s small viewfinder at one surface (skin, a shirt, a wall). It tells you how bright that one surface is.'],
-  grey:['Grey card (middle grey)','A card that reflects exactly 18% of the light. It’s the “average” brightness the meter and camera are built around, so it’s our reference.'],
-  waveform:['Waveform','A graph on the monitor showing how bright every part of the picture is, from 0 (black) at the bottom to 100 (white) at the top.'],
-  ire:['IRE','The units on the waveform’s 0–100 brightness scale. A grey card lit correctly sits around 40–45 IRE.'],
-  clip:['Clip / clipping','When something is too bright for the sensor, it records as flat white and the detail is gone forever. On the waveform it looks like a flat line at the top.'],
-  noise:['Noise / noise floor','The grainy, crawling speckle in dark areas. The noise floor is the point where shadows turn into nothing but noise.'],
-  dr:['Dynamic range','How many stops the sensor can record between clipping and the noise floor. The manufacturer measures this on a test chart.'],
-  latitude:['Latitude','How many stops over and under N you can shoot and still fix in color grading. This is what your test measures, and it’s your judgment, so say what standard you used.'],
-  profile:['Recording profile','The “look curve” the camera records with. Rec709 looks like normal TV and is ready to watch. Log profiles (S-Log, Canon Log, LogC…) look flat and grey but save more range for color grading.'],
-  grade:['Color grading / colorist','Adjusting brightness and color after the shoot. The colorist is the person who does it.'],
-  onelight:['One light','One single color correction, set on the N take and copied unchanged onto every take. It shows exactly what the sensor did.'],
-  bestlight:['Best light','Each take corrected on its own, as far as it can go. It shows how much you can rescue in grading.'],
-  rolloff:['Highlight roll-off','How gently bright areas fade into white. Smooth roll-off looks natural; harsh roll-off looks like a hard cut to white.'],
-  variables:['Controlled / independent / dependent','Controlled: things you keep the same. Independent: the one thing you change on purpose. Dependent: what you watch for changes.'],
+  kelvin:['Kelvin (K) / white balance','Kelvin is the color of light. Tungsten is about 3200K. White balance tells the camera that color, so white looks white. We lock it.'],
+  meter:['Light meter (Speedmaster)','A handheld tool that measures light. It tells you which T-stop gives a correct exposure for the settings you type in.'],
+  incident:['Dome (incident) reading','Hold the meter at the actor with its white dome pointed at the camera. It measures the light arriving at the actor.'],
+  spot:['Spot reading','Look through the meter’s small viewfinder at one surface (skin, a shirt, a wall). It tells you how bright that one surface is. We set N with a spot reading of the grey card.'],
+  grey:['Grey card (middle grey)','A card that reflects 18% of the light. Meters and cameras are built around this “average” brightness, so it is our reference.'],
+  waveform:['Waveform','A graph on the monitor that shows how bright each part of the picture is. 0 (black) is at the bottom. 100 (white) is at the top.'],
+  ire:['IRE','The units on the waveform’s 0–100 scale. A correctly lit grey card sits at 40–45 IRE.'],
+  clip:['Clip / clipping','Something too bright for the sensor records as flat white. The detail is gone for good. On the waveform it is a flat line at the top.'],
+  noise:['Noise / noise floor','Noise is the grainy, crawling speckle in dark areas. The noise floor is where shadows turn into nothing but noise.'],
+  dr:['Dynamic range','How many stops the sensor records between clipping and the noise floor. The manufacturer measures it on a test chart.'],
+  latitude:['Latitude','How many stops over and under N you can shoot and still fix in color grading. Your test measures it. It is your judgment, so say what standard you used.'],
+  profile:['Recording profile','The “look curve” the camera records with. Rec709 looks like normal TV and is ready to watch. Log profiles (S-Log3, LogC…) look flat and grey but keep more range for color grading.'],
+  grade:['Color grading / colorist','Adjusting brightness and color after the shoot. The colorist does it.'],
+  onelight:['One light','One color correction, set on the N take and copied unchanged onto every take. It shows what the sensor did.'],
+  bestlight:['Best light','Each take corrected on its own, as far as it can go. It shows how much grading can rescue.'],
+  rolloff:['Highlight roll-off','How gently bright areas fade to white. Smooth roll-off looks natural. Harsh roll-off looks like a hard cut to white.'],
+  variables:['Controlled / independent / dependent','Controlled: what you keep the same. Independent: the one thing you change on purpose. Dependent: what you watch change.'],
   slate:['Slate','The board held in front of the camera at the start of each take with the take’s information written on it.'],
-  nd:['ND filter (neutral density)','A grey filter that cuts light without changing color. We leave it out so it can’t sneak in as another variable.'],
-  roles:['Crew jobs','DP (Director of Photography): leads the camera team and judges the image. 1st AC (First Assistant Camera): sets the lens and camera. 2nd AC (Second Assistant Camera): slates and logs. Gaffer: head of lighting.'],
-  ratio:['Lighting ratio','How much brighter the key side of the face is than the fill side. 1 stop brighter = 2:1, 2 stops = 4:1.'],
+  nd:['ND filter (neutral density)','A grey filter that cuts light without changing color. We don’t use one in this test. It would be one more thing changing.'],
+  roles:['Crew jobs','DP (Director of Photography): leads the camera team and judges the image. 1st AC (First Assistant Camera): sets the camera and keeps the lens at N. 2nd AC (Second Assistant Camera): slates and logs. Gaffer: head of lighting.'],
+  ratio:['Lighting ratio','How much brighter the key side of the face is than the fill side. 1 stop = 2:1. 2 stops = 4:1.'],
   keyfill:['Key, fill, hair, background','Key: the main light on the face. Fill: the softer, darker side. Hair or separation: light from behind that outlines the person. Background: the wall or set behind them.'],
   practical:['Practical','A lamp or light source that is visible in the shot.'],
   standin:['Stand-in','A person who sits in for the actor during setup and testing.'],
@@ -799,19 +807,19 @@ function now(doing,whyText,doneWhen){
    STEPS
    ============================================================ */
 const STEPS=[
-  {t:'Your group & jobs',f:stepGroup,done:()=>!!S.group.name&&S.group.members.some(m=>m.name)},
-  {t:'Think like a scientist',f:stepExperiment,done:()=>Object.keys(QUIZ).every(k=>S.quiz[k]===QUIZ[k].a)},
-  {t:'Camera, lens & light',f:stepCamera,done:()=>!!S.cam.name&&!!S.cam.ei&&!!S.cam.profiles},
-  {t:'Choose N (normal stop)',f:stepN,done:()=>S.N!=null},
-  {t:'Starting settings & light to N',f:stepMeter,done:()=>{const p=P();return p.sN!=null&&startVals(p).ready&&(!!S.setup.grey||!!S.setup.key);}},
+  {t:'Your group and jobs',f:stepGroup,done:()=>!!S.group.name&&S.group.members.some(m=>m.name)},
+  {t:'How the test works',f:stepExperiment,done:()=>Object.keys(QUIZ).every(k=>S.quiz[k]===QUIZ[k].a)},
+  {t:'Camera, lens and light',f:stepCamera,done:()=>!!S.cam.name&&!!S.cam.ei&&!!S.cam.profiles},
+  {t:'Choose N, your normal stop',f:stepN,done:()=>S.N!=null},
+  {t:'Starting settings and light to N',f:stepMeter,done:()=>{const p=P();return p.sN!=null&&startVals(p).ready&&(!!S.setup.grey||!!S.setup.key);}},
   {t:'Build the exposure ladder',f:stepLadder,done:()=>{const L=ladder();return !!L&&L.base.ready&&L.rows.every(r=>r.isN||(r.complete&&r.match&&!r.problems.length));}},
   {t:'Map your frame',f:stepMap,done:()=>S.map.markers.some(m=>parseReading(m.reading)!=null)},
   {t:'Shoot the ladder',f:stepShoot,done:()=>profiles().some((_,i)=>RUNGS.every(o=>S.takes['p'+i]?.[rk(o)]?.shot))},
   {t:'Review 1: one light',f:stepOneLight,done:()=>profiles().some((_,i)=>S.analysis['p'+i]?.hi)},
   {t:'Review 2: best light',f:stepBestLight,done:()=>profiles().some((_,i)=>S.analysis['p'+i]?.overRec)},
-  {t:'Profile & Exposure Index',f:stepProfiles,done:()=>Object.values(S.profileCmp||{}).some(v=>v&&v.verdict)},
+  {t:'Profile and Exposure Index',f:stepProfiles,done:()=>Object.values(S.profileCmp||{}).some(v=>v&&v.verdict)},
   {t:'Write your on-set rules',f:stepRules,done:()=>(S.rules||[]).filter(Boolean).length>=3},
-  {t:'Print & save your packet',f:stepPacket,done:()=>false},
+  {t:'Print and save your packet',f:stepPacket,done:()=>false},
 ];
 
 /* ---------- helpers for markup ---------- */
@@ -832,122 +840,124 @@ function profTabs(){
   return `<p class="hint">Recording profile: <b>${esc(ps[0])}</b></p>`;
   return `<div class="tabs" role="tablist">${ps.map((p,i)=>`<button role="tab" aria-selected="${i===c}" class="${i===c?'on':''}" data-act="prof" data-arg="${i}">${esc(p)}</button>`).join('')}</div><p class="hint">You shoot the same ladder once for each recording profile. Click a profile’s name above and fill this page in for each one.</p>`;
 }
-function rungOpts(sign,none='— not decided yet —'){
+function rungOpts(sign,none='Not decided yet'){
   const list=RUNGS.filter(o=>sign>0?o>0:sign<0?o<0:true);
   return [['',none],...list.map(o=>[String(o),`${fmtO(o)}  (${plainO(o)})`]),['none',sign>0?'Never: it held all the way to N+5':sign<0?'Never: it held all the way to N−5':'Didn’t happen']];
 }
-function needN(){ return `<div class="warn">First fill in the Camera step and choose N, your normal stop. <button class="btn small" data-act="go" data-arg="3">Go to Choose N</button></div>`; }
+function needN(){ return `<div class="warn">First fill in the Camera step. Then choose N, your normal stop. <button class="btn small" data-act="go" data-arg="3">Go to Choose N</button></div>`; }
 
 /* ---------- STEP 0 · GROUP ---------- */
-const ROLES=['Director of Photography (DP): sets N and judges the monitor','First Assistant Camera (1st AC): sets the lens, shutter and frame rate for each take','Gaffer: the only person who touches the light and scrims','Meter & log: takes meter readings and fills in the take log','Second Assistant Camera (2nd AC): slates every take and calls how long to roll'];
+const ROLES=['Director of Photography (DP): sets N and judges the monitor','First Assistant Camera (1st AC): keeps the lens at N and sets the shutter angle and frame rate for each take','Gaffer: the only person who touches the light and scrims','Meter & log: takes meter readings and fills in the take log','Second Assistant Camera (2nd AC): slates every take and calls how long to roll'];
 const COMBOS={3:['Director of Photography + Meter & log','First Assistant Camera + Second Assistant Camera (slate)','Gaffer'],4:['Director of Photography','First Assistant Camera + Second Assistant Camera (slate)','Gaffer','Meter & log'],5:['Director of Photography','First Assistant Camera','Gaffer','Meter & log','Second Assistant Camera (slate)']};
 function stepGroup(){
   const m=S.group.members, n=m.length, named=m.filter(x=>String(x.name||'').trim()).length;
-  return head(0,'Design your <em>over/under</em> test.','In this test you record the same shot 15 times. Each take is a little brighter (“over”) or darker (“under”) than normal. Then you study where the picture falls apart. The result tells you exactly how much room your camera gives you on a real set.')+
-  now('Setting up your group: who’s in it and who does which job on test day.','Fifteen takes go fast, and one wrong setting nobody noticed ruins the whole test. When every job has one owner, mistakes get caught.','your group has a name and every member has a job.')+
+  return head(0,'Plan your <em>over/under</em> test.','You record the same shot 15 times. Some takes are brighter than normal (“over”). Some are darker (“under”). Each step of brightness is called a <b>stop</b>: +1 stop is twice the light. Normal is called <b>N</b>. Then you look for where the picture falls apart. That tells you how much room your camera gives you on set.')+
+  now('Naming your group and giving each person a job.','One missed setting ruins the test, and a clear owner for each job catches it.','your group has a name and every member has a job.')+
   `<div class="card key"><span class="label">How this works</span>
    <ol class="steps-list">
-     <li><div><b>Plan it (steps 1–5).</b> Enter your camera and lens, pick your normal stop (N), and your starting settings and all 15 takes are <b>calculated as you type</b>. Your group checks the math and changes anything your camera can’t do.</div></li>
-     <li><div><b>Shoot it (steps 4–7).</b> Use the light meter to set the light, measure your frame, then record and log all 15 takes.</div></li>
-     <li><div><b>Study it (steps 8–12).</b> Review the footage two ways, decide on your Exposure Index, write rules for your crew, and print everything as your packet.</div></li>
+     <li><div><b>Plan it (steps 1–5).</b> Enter your camera and lens. Pick N. The page <b>calculates</b> your starting settings and all 15 takes as you type. Your group checks the math and fixes anything your camera can’t do.</div></li>
+     <li><div><b>Shoot it (steps 4–7).</b> Set the light with the meter. Measure your frame. Record and log all 15 takes.</div></li>
+     <li><div><b>Study it (steps 8–12).</b> Review the footage two ways. Decide your Exposure Index. Write rules for your crew. Print your packet.</div></li>
    </ol>
    <div class="row noprint" style="margin:0 0 12px"><a class="hint" href="guide.html#students" target="_blank" rel="noopener">How to use this page ↗</a></div>
-   <p style="margin:0 0 10px"><span class="fill-key"></span><b>Yellow boxes are waiting for you to fill them in.</b> They turn white once they have an answer. <span class="calc-key"></span><b>Blue boxes are calculated for you.</b> Type in one to change it.</p>
-   <p class="hint" style="margin:0">Every step starts with a <b>“What are we doing now?”</b> box. Any word you don’t know is in <b>Words on this page</b>, or in the <b>Word list</b> button at the top. On your group’s link, <b>everyone’s work is shared live</b>: open the same link on any laptop or phone and you’ll all see the same thing, updating as people type.</p></div>
-   <h2>Who’s in the group?</h2>
-   <div class="grid3">${field('Group name',inp('group.name',{ph:'Example: Group 3, FX6',r:true}))}${field('Class section',inp('group.section',{ph:'FILM 393-01'}))}${field('Test date',inp('group.date',{ph:'Tuesday 9/29'}))}</div>
+   <p style="margin:0 0 10px"><span class="fill-key"></span><b>Yellow boxes are waiting for you.</b> They turn white once filled in. <span class="calc-key"></span><b>Blue boxes are calculated for you.</b> Type in one to change it.</p>
+   <p class="hint" style="margin:0">Every step starts with a <b>“What are we doing now?”</b> box. Words you don’t know are in <b>Words on this page</b> at the bottom, or the <b>Word list</b> button at the top. Your group’s link is <b>shared live</b>. Open it on any laptop or phone and you all see the same work.</p></div>
+   <h2>Group members</h2>
+   <div class="grid3">${field('Group name',inp('group.name',{ph:'Example: Group 3',r:true}))}${field('Class section',inp('group.section',{ph:'FILM 393-01'}))}${field('Test date',inp('group.date',{ph:'Day and date of the test'}))}</div>
    <h3>Members and their jobs</h3>
    <div class="roles">${m.map((x,i)=>`<div class="role-row">${inp(`group.members.${i}.name`,{ph:'Name'})}${sel(`group.members.${i}.role`,[['','Pick a job…'],...ROLES.map(r=>[r,r]),...((COMBOS[n]||[]).filter(c=>c.includes('+')).map(c=>[c,'Two jobs: '+c]))],{r:false})}<button class="btn small ghost" data-act="rmMember" data-arg="${i}" aria-label="Remove member">✕</button></div>`).join('')}</div>
    <div class="row" style="margin-top:10px">${n<5?'<button class="btn small" data-act="addMember">+ Add member</button>':''}<span class="hint">Groups of 3 to 5 people.</span></div>
-   ${why('Who does what',`<p>${named<3?`Groups need <b>3 to 5 people</b>. Add a row for each person and type their name, so every job has an owner.`:`With ${named} people, we suggest these jobs: <b>${(COMBOS[Math.min(5,named)]||[]).join(' · ')}</b>.`}</p><p style="margin:0"><b>Every take, say it out loud in this order:</b> the logger reads the row → the First Assistant Camera sets it and reads it back → the gaffer confirms the scrims → the Second Assistant Camera writes the slate → the Director of Photography checks the waveform → roll the camera.</p>`)}
+   ${why('Who does what',`<p>${named<3?`Groups need <b>3 to 5 people</b>. Add a row for each person and type their name. Every job needs an owner.`:`With ${named} people, use these jobs: <b>${(COMBOS[Math.min(5,named)]||[]).join(' · ')}</b>.`}</p><p style="margin:0 0 6px"><b>For every take, say it out loud in this order:</b></p><ol style="margin:0;padding-left:22px"><li>The logger reads the row.</li><li>The First Assistant Camera sets it and reads it back.</li><li>The gaffer confirms the scrims.</li><li>The Second Assistant Camera writes the slate.</li><li>The Director of Photography checks the waveform.</li><li>Roll the camera.</li></ol>`)}
    ${words(['roles','ladder','rung','N','stop'])}`;
 }
 
 /* ---------- STEP 1 · EXPERIMENT ---------- */
 const QUIZ={
-  wb:{q:'White balance (the color setting)',a:'c',why:'Controlled. Set it once to match your tungsten light (usually 3200K) and never touch it.'},
+  wb:{q:'White balance (the color setting)',a:'c',why:'Controlled. Set it once to match your tungsten light (usually 3200K). Never touch it again.'},
   off:{q:'How far each take is from N (N+2, N−1…)',a:'i',why:'Independent. It’s the one thing you change on purpose.'},
   skin:{q:'Detail and warmth in the skin',a:'d',why:'Dependent. It’s something you watch change.'},
-  fix:{q:'Where the light stands (position, how focused its beam is)',a:'c',why:'Controlled. Moving the light changes the contrast between bright and dark areas, not just the brightness, so you couldn’t tell what caused what.'},
-  scrim:{q:'Scrims you add or pull out between takes',a:'i',why:'Independent. A scrim is one of your tools for changing how far a take is from N. It dims the light without changing where the light comes from or its color. (The light itself stays locked in place.)'},
-  dim:{q:'A dimmer on the tungsten light',a:'c',why:'Controlled, and don’t touch it. Dimming tungsten turns it more orange, which would be a second change (color). That’s why we use scrims instead.'},
+  fix:{q:'Where the light stands (position, how focused its beam is)',a:'c',why:'Controlled. Moving the light changes contrast, not just brightness. Then you can’t tell what caused what.'},
+  scrim:{q:'Scrims you add or pull out between takes',a:'i',why:'Independent. Scrims are your last tool for moving a take away from N, after shutter angle and frame rate. A scrim dims the light without changing its direction or color. The light itself stays locked.'},
+  dim:{q:'A dimmer on the tungsten light',a:'c',why:'Controlled. Don’t touch it. Dimming tungsten turns it more orange. That is a second change (color). We use scrims instead.'},
   clip:{q:'The point where bright areas turn to flat white (clip)',a:'d',why:'Dependent. It’s one of the results you’re measuring.'},
-  ei:{q:'The camera’s Exposure Index (EI / ISO)',a:'c',why:'Controlled for the whole ladder. You might change it after the test, but then you shoot a new ladder.'},
-  shut:{q:'Shutter angle and frame rate used to make each take',a:'i',why:'Independent. Like scrims, they’re tools for setting how far a take is from N.'},
+  ei:{q:'The camera’s Exposure Index (EI / ISO)',a:'c',why:'Controlled. It stays at 800 for the whole ladder. If you change it after the test, you shoot a new ladder.'},
+  shut:{q:'Shutter angle and frame rate used to make each take',a:'i',why:'Independent. They are your first and second tools for moving a take away from N: shutter angle first, then frame rate.'},
   noise:{q:'Grainy noise in the shadows',a:'d',why:'Dependent.'},
-  prof:{q:'The recording profile',a:'c',why:'Controlled. You pick one profile before the test and never change it.'},
+  prof:{q:'The recording profile',a:'c',why:'Controlled. Pick one profile before the test. Never change it.'},
 };
-const APPARATUS=['Camera + one wide-ish cinema prime lens close to the focal length of your master shots','Tungsten lighting kit: the lights your group chooses for its lighting design, each with its scrim bag (doubles have red rims, singles have green rims)','Bead board, solids and grip stands to shape your light','Sekonic Speedmaster light meter: white dome for incident readings + 1° spot viewfinder','18% grey card + color chart','Calibrated monitor with a waveform','Stand-in whose skin tone matches your actors, wearing the real costume','Slate + markers big enough to read in a small thumbnail','Tape measure + camera tape for marks','Optional: key costume fabrics in the frame to show texture'];
+const APPARATUS=['Camera + one wide-ish cinema prime lens, close to the focal length of your master shots','Tungsten lighting kit: the lights your group picks for its lighting design, each with its scrim bag (doubles have red rims, singles have green rims)','Bead board, solids and grip stands to shape your light','Speedmaster light meter: white dome for incident readings + 1° spot viewfinder','18% grey card + color chart','Calibrated monitor with a waveform','Stand-in whose skin tone matches your actors, wearing the real costume','Slate + markers big enough to read in a small thumbnail','Tape measure + camera tape for marks','Optional: key costume fabrics in the frame to show texture'];
 function stepExperiment(){
   const opts=[['','Choose…'],['c','Controlled: locked, never changes'],['i','Independent: the one thing we change'],['d','Dependent: what we watch']];
   const answered=Object.keys(QUIZ).filter(k=>S.quiz[k]).length, right=Object.keys(QUIZ).filter(k=>S.quiz[k]===QUIZ[k].a).length;
-  return head(1,'This is an <em>experiment.</em>','Like any science experiment: change one thing, keep everything else exactly the same, and watch what happens. If two things change at once, you can’t tell which one caused what you see.')+
-  now('Learning the rules of a fair test and checking you have all the equipment.','Your test is only useful if the <b>only</b> thing changing between takes is exposure. Anything else that moves (a light, a setting, the weather) ruins the results.','you get every quiz item right and every piece of equipment is checked off.')+
-  `<div class="card soft"><span class="label">Why we test</span><p style="margin:0">A camera’s spec sheet tells you its <b>dynamic range</b>, measured by the manufacturer on a test chart. But you shoot faces, fabric and lamps, through <em>your</em> lens, into <em>your</em> color grade. What matters is your <b>usable range</b> in that whole chain, and nobody can measure that for you. This test gives you the number: your <b>latitude</b>.</p></div>
+  return head(1,'How the <em>test</em> works.','Change one thing. Keep everything else the same. Watch what happens. If two things change at once, you can’t tell which one caused the result.')+
+  now('Learning the rules of a fair test and checking your equipment.','Exposure must be the only thing that changes between takes.','every quiz answer is right and every piece of equipment is checked off.')+
+  `<div class="card soft"><span class="label">Why we test</span><p style="margin:0">The spec sheet gives the camera’s <b>dynamic range</b>, measured on a test chart. You shoot faces, fabric and lamps, through <em>your</em> lens, into <em>your</em> color grade. This test measures your <b>latitude</b>: how many stops over and under N you can shoot and still fix in the grade.</p></div>
   <div class="grid3">
-    <div class="card soft"><span class="label">Controlled · locked</span>White balance, lens focal length, the lights’ positions, the stand-in, Exposure Index, recording profile. If it isn’t the thing you’re testing, it doesn’t move.</div>
-    <div class="card key"><span class="label">Independent · the one thing we change</span>How far each take is from N. You step it from <b>N+5</b> (5 stops brighter) down to <b>N−5</b> (5 stops darker) in exact steps.</div>
-    <div class="card soft"><span class="label">Dependent · what we watch</span>Detail in the skin, texture in the fabric, where bright areas clip to white, noise in the shadows, and whether colors stay true.</div>
+    <div class="card soft"><span class="label">Controlled · locked</span>White balance, lens focal length, the lens at N, the lights’ positions, the stand-in, Exposure Index, recording profile. If you aren’t testing it, it doesn’t move.</div>
+    <div class="card key"><span class="label">Independent · the one thing we change</span>How far each take is from N. You step from <b>N+5</b> (5 stops brighter) to <b>N−5</b> (5 stops darker).</div>
+    <div class="card soft"><span class="label">Dependent · what we watch</span>Skin detail, fabric texture, where bright areas <b>clip</b> (turn to flat white), noise in the shadows, and true color.</div>
   </div>
   <h2>Quick check: sort these</h2>
-  <p>Put each item in its group. An explanation appears as soon as you answer. <span class="pill ${right===Object.keys(QUIZ).length?'ok':'neutral'}">${right} of ${Object.keys(QUIZ).length} right</span></p>
+  <p>Put each item in its group. An explanation shows when you answer. <span class="pill ${right===Object.keys(QUIZ).length?'ok':'neutral'}">${right} of ${Object.keys(QUIZ).length} right</span></p>
   <div class="card">${Object.entries(QUIZ).map(([k,v])=>{const a=S.quiz[k];return `<div class="quiz-item"><div>${esc(v.q)}</div>${sel('quiz.'+k,opts)}${a?`<div class="quiz-fb ${a===v.a?'right':'wrong'}">${a===v.a?'✓ Right. ':'✗ Not quite. '}${esc(v.why)}</div>`:''}</div>`;}).join('')}</div>
-  ${answered===Object.keys(QUIZ).length&&right<answered?'<div class="warn">Fix the ✗ answers before test day. Those are exactly the mistakes that ruin a test.</div>':''}
+  ${answered===Object.keys(QUIZ).length&&right<answered?'<div class="warn">Fix the ✗ answers before test day. These are the mistakes that ruin a test.</div>':''}
   <h2>Equipment checklist</h2>
-  <p>You design your own lighting for this test. Choose the lights and how you shape them. The only rules: <b>tungsten lights only</b>, change brightness with <b>scrims</b> (never a dimmer), and once N is set, <b>the lights don’t move</b>.</p>
+  <p>You design your own lighting. The rules:</p>
+  <ol style="padding-left:22px"><li><b>Tungsten lights only.</b></li><li><b>No dimmer.</b> Scrims cut the light.</li><li>Once N is set, <b>the lights don’t move</b>.</li></ol>
   <div class="card">${APPARATUS.map((a,i)=>chk('apparatus.a'+i,esc(a))).join('')}</div>
-  ${why('The golden rule',`<p style="margin:0">If something you meant to keep the same changed during the test (a cloud, a dimmer, an automatic camera setting, someone bumping a light stand), the test is spoiled. <b>Stop, lock everything again, and reshoot.</b></p>`)}
+  ${why('The main rule',`<p style="margin:0">If something you meant to keep the same changes, the test is spoiled. A cloud, a dimmer, an automatic camera setting or a bumped stand all count. <b>Stop. Lock everything again. Reshoot.</b></p>`)}
   ${words(['variables','dr','latitude','tungsten','scrim','dimmer','bead','solid','meter','grey','waveform','standin'])}`;
 }
 
 /* ---------- STEP 2 · CAMERA ---------- */
 function stepCamera(){
   const c=S.cam, speed=c.shutterMode==='speed';
-  return head(2,'Your camera, <em>your</em> lens.','Every camera is different, so the math needs to know what yours can actually do. Have the camera on and its menus open while you fill this in.')+
-  now('Entering your camera’s settings and limits, your lens, and your lights.','Your math on steps 4 and 5 has to fit these limits, and every answer is checked against them. Wrong limits give you a plan that won’t work on the day.','every field is filled in from the real camera, lens and scrim bag, not from memory. Each question has a <b>“How do I find this?”</b> link: click it before asking for help.')+
+  return head(2,'Your camera, <em>your</em> lens.','Every camera is different. The math needs to know what yours can do. Turn the camera on and open its menus while you fill this in.')+
+  now('Entering your camera, lens and scrim limits.','The ladder on steps 4 and 5 is built from these numbers.','every box is filled in from the real camera, lens and scrim bag. If you’re stuck, click the <b>“How do I find this?”</b> link before asking for help.')+
   `<h2>Camera</h2>
   <div class="grid2">
-    ${field('Camera model',inp('cam.name',{ph:'Example: Sony FX6',r:true}))}
-    ${field('Exposure Index (EI) you’ll test at',inp('cam.ei',{type:'number',ph:'800',r:true}),'Use the camera’s <b>native (base) ISO</b>, the number it was designed around. The test will tell you if you should change it later.'+how('How do I find the native ISO?',`<ol><li><b>Start with Google.</b> Search “<i>[your camera model]</i> native ISO”.</li><li><b>Confirm it on the manufacturer’s own website</b> (sony.com, canon.com, red.com, blackmagicdesign.com, arri.com…). Open the camera’s <b>specifications</b> page or its manual and find “native ISO”, “base ISO” or “base sensitivity”. Trust the manufacturer over forums or videos.</li><li>Some cameras have <b>two</b> native ISOs (for example 800 and 12800). Use the <b>lower</b> one unless your film will be shot at the higher one.</li><li>Then check the camera menu (the page called <b>ISO</b>, <b>EI</b>, <b>Gain</b> or <b>Exposure Index</b>) and make sure it’s set to that number.</li><li>Write down the website address where you found it, in case your instructor asks.</li></ol>`))}
-    ${field('Recording profile you’ll test',inp('cam.profiles',{ph:'Example: S-Log3',r:true}),'The “look curve” the camera records with. You test <b>one</b> profile: the one you plan to shoot your film in. Ask your Director of Photography if you’re not sure.'+how('How do I find the profile?',`<ol><li>In the menu, look for <b>Picture Profile</b>, <b>Gamma</b>, <b>Look</b>, <b>Log</b>, <b>Color</b> or <b>Custom Picture</b>.</li><li>Pick the one you plan to shoot your film in. It’s usually a log profile (S-Log3, Canon Log, BRAW Film, LogC…) if you’ll color grade, or a “ready to watch” one (Rec709, S-Cinetone…) if you won’t.</li><li>Type its name exactly as the camera shows it.</li></ol>`))}
-    ${field('White balance (in Kelvin)',inp('cam.wb',{type:'number',ph:'3200'}),'Your key light is tungsten, so this is usually 3200. Set it by hand and turn off auto.'+how('How do I set it?',`<ol><li>Find <b>White Balance</b> in the menu (some cameras also have a white balance button on the body).</li><li>Change it from automatic (the screen may say “AWB”, short for auto white balance) to a <b>Kelvin</b> number (sometimes called “Preset” or “Manual”) and set <b>3200</b>.</li><li>Make sure the screen doesn’t say “Auto” or “ATW” (auto tracing white balance) anywhere.</li></ol>`))}
+    ${field('Camera model',inp('cam.name',{ph:'Example: the model name on the camera body',r:true}))}
+    ${field('Exposure Index (EI) you’ll test at',inp('cam.ei',{type:'number',ph:'800',r:true}),'The Exposure Index (EI) is how sensitive you tell the camera to be. This test locks it at <b>800</b>. Set the same number on the meter.'+how('How do I check the native ISO?',`<ol><li>Search online for “<i>[your camera model]</i> native ISO”.</li><li><b>Confirm it on the manufacturer’s own website.</b> Open the camera’s <b>specifications</b> page or manual. Look for “native ISO”, “base ISO” or “base sensitivity”. Trust the manufacturer over forums or videos.</li><li>Some cameras have <b>two</b> native ISOs (for example 800 and 12800). Use the <b>lower</b> one unless your film will use the higher one.</li><li>Open the camera menu page called <b>ISO</b>, <b>EI</b>, <b>Gain</b> or <b>Exposure Index</b>. Set it to the number above.</li><li>Write down the website address where you found it, in case your instructor asks.</li></ol>`))}
+    ${field('Recording profile you’ll test',inp('cam.profiles',{ph:'Example: S-Log3',r:true}),'The “look curve” the camera records with. You test <b>one</b> profile: the one you plan to shoot your film in. If you’re not sure, ask your Director of Photography.'+how('How do I find the profile?',`<ol><li>In the menu, look for <b>Picture Profile</b>, <b>Gamma</b>, <b>Look</b>, <b>Log</b>, <b>Color</b> or <b>Custom Picture</b>.</li><li>Pick the one you plan to shoot your film in. If you will color grade, it is usually a log profile (S-Log3, LogC…). If you won’t, it is a “ready to watch” one (Rec709…).</li><li>Type its name exactly as the camera shows it.</li></ol>`))}
+    ${field('White balance (in Kelvin)',inp('cam.wb',{type:'number',ph:'3200'}),'Your key light is tungsten, so this is usually 3200. Set it by hand. Turn off auto.'+how('How do I set it?',`<ol><li>Find <b>White Balance</b> in the menu. Some cameras also have a white balance button on the body.</li><li>Change it from auto (“AWB”) to a <b>Kelvin</b> number. Some menus call this “Preset” or “Manual”.</li><li>Set <b>3200</b>.</li><li>Check that the screen doesn’t say “Auto” or “ATW” (auto tracing white balance) anywhere.</li></ol>`))}
   </div>
   <h2>Shutter angle</h2>
-  <p>Shutter angle is your main tool in this test, so you need to know <b>exactly which angles your camera offers</b>. The largest is always 360°.</p>
+  <p>Shutter angle is how long each frame is exposed, in degrees. 180° is normal. It is the <b>first</b> thing you change in this test. So you need to know <b>every angle your camera offers</b>. The largest is always 360°.</p>
   <div class="grid2">
-    ${field('How does your camera show the shutter?',sel('cam.shutterMode',[['angle','In degrees (like 180°)'],['speed','As a fraction of a second (like 1/48)']]),'Switch the camera to degrees if it lets you. It makes this test much easier.'+how('How do I switch to degrees?',`<ol><li>Open the <b>Shutter</b> menu.</li><li>Look for a setting called <b>Mode</b>, <b>Angle/Speed</b> or <b>Shutter Display</b>, and choose <b>Angle</b>.</li><li>If there’s no such setting, your camera only uses speed. Choose “As a fraction of a second” here.</li></ol>`))}
-    ${speed?field('Fastest shutter speed',`<div class="row" style="flex-wrap:nowrap"><span class="mono">1/</span>${inp('cam.fastest',{type:'number',ph:'8000',r:true})}</div>`,'The shortest time the camera can expose one frame. The longest is always one whole frame.'+how('How do I find it?',`<ol><li>Open the shutter setting and keep making the number bigger (1/100, 1/200, 1/500…).</li><li>When it stops going up, that’s your fastest speed. Type the bottom number.</li></ol>`))
-      :field('Can you type <em>any</em> angle, or pick from a list?',sel('cam.angleMode',[['list','Pick from a list of set angles'],['any','I can type any number (like 63.6°)']]),how('How do I test this?',`<ol><li>Open the shutter-angle setting and try to change it by the smallest amount possible.</li><li>If it jumps between set values (like 45° → 90° → 144° → 172.8° → 180°), choose <b>list</b>.</li><li>If it moves in tiny steps (180.0 → 180.1…) or lets you type a number, choose <b>any number</b>.</li></ol>`))}
+    ${field('How does your camera show the shutter?',sel('cam.shutterMode',[['angle','In degrees (like 180°)'],['speed','As a fraction of a second (like 1/48)']]),'Switch the camera to degrees if it lets you. It makes this test easier.'+how('How do I switch to degrees?',`<ol><li>Open the <b>Shutter</b> menu.</li><li>Look for a setting called <b>Mode</b>, <b>Angle/Speed</b> or <b>Shutter Display</b>, and choose <b>Angle</b>.</li><li>If there’s no such setting, your camera only uses speed. Choose “As a fraction of a second” here.</li></ol>`))}
+    ${speed?field('Fastest shutter speed',`<div class="row" style="flex-wrap:nowrap"><span class="mono">1/</span>${inp('cam.fastest',{type:'number',ph:'8000',r:true})}</div>`,'The shortest time the camera can expose one frame. The longest is always one whole frame.'+how('How do I find it?',`<ol><li>Open the shutter setting.</li><li>Keep making the number bigger (1/100, 1/200, 1/500…).</li><li>When it stops going up, that is your fastest speed. Type the bottom number.</li></ol>`))
+      :field('Can you type <em>any</em> angle, or pick from a list?',sel('cam.angleMode',[['list','Pick from a list of set angles'],['any','I can type any number (like 63.6°)']]),how('How do I test this?',`<ol><li>Open the shutter-angle setting.</li><li>Change it by the smallest amount you can.</li><li>If it jumps between set values (like 45° → 90° → 144° → 172.8° → 180°), choose <b>list</b>.</li><li>If it moves in tiny steps (180.0 → 180.1…) or lets you type a number, choose <b>any number</b>.</li></ol>`))}
   </div>
-  ${speed?'':(c.angleMode==='any'?`<div class="grid2">${field('Smallest angle it allows',inp('cam.minA',{type:'number',ph:'11.25',r:true}),'Turn the angle down as far as it goes and type that number.')}<div class="field"><span>Largest angle</span><div class="big-num" style="font-size:32px">360°</div><small>360° is always the maximum: the shutter is open for the whole frame.</small></div></div>`
-  :`<div class="card soft">${field('Every shutter angle on your camera’s list',inp('cam.angles',{ph:'Example: 11.25, 22.5, 45, 90, 144, 172.8, 180, 360',r:true}),'Type every value, separated by commas. 360° is always the largest.')}
-    ${how('How do I find every angle? (do this with the camera on)',`<ol><li>Set the camera to shutter <b>angle</b> mode.</li><li>Turn the shutter angle down until it won’t go any lower. Write that number down.</li><li>Now click up <b>one step at a time</b>, writing down every value you see, until you reach the top.</li><li>Type the whole list here. When you build your ladder, you can only use angles from this list.</li></ol><p style="margin:0">Tip: the angles that matter most are the “doubling chain”: 11.25 → 22.5 → 45 → 90 → 180 → 360. Each step in that chain is exactly 1 stop.</p>`)}
-    ${(()=>{const L=angleList(c);if(!L.length) return '<p class="hint" style="margin:0">No angles entered yet.</p>';
+  ${speed?'':(c.angleMode==='any'?`<div class="grid2">${field('Smallest angle it allows',inp('cam.minA',{type:'number',ph:'11.25',r:true}),'Turn the angle down as far as it goes. Type that number.')}<div class="field"><span>Largest angle</span><div class="big-num" style="font-size:32px">360°</div><small>360° is always the maximum. The shutter is open for the whole frame.</small></div></div>`
+  :`<div class="card soft">${field('Every shutter angle on your camera’s list',inp('cam.angles',{ph:'Example: 11.25, 22.5, 45, 90, 144, 172.8, 180, 360',r:true}),'Type every value, with commas between them. 360° is always the largest.')}
+    ${how('How do I find every angle? (camera on)',`<ol><li>Set the camera to shutter <b>angle</b> mode.</li><li>Turn the angle down until it won’t go lower. Write that number down.</li><li>Click up <b>one step at a time</b>. Write down every value you see, up to the top.</li><li>Type the whole list here. Your ladder can only use angles from this list.</li></ol><p style="margin:0">Tip: the most useful angles are the “doubling chain”: 11.25 → 22.5 → 45 → 90 → 180 → 360. Each step in that chain is 1 stop.</p>`)}
+    ${(()=>{const L=angleList(c);if(!L.length) return '<p class="hint" style="margin:0">No angles yet.</p>';
        const chain=[11.25,22.5,45,90,180,360].map(a=>`<span class="pill ${L.some(x=>Math.abs(x-a)<0.01)?'ok':'neutral'}">${a}°${L.some(x=>Math.abs(x-a)<0.01)?' ✓':' missing'}</span>`).join(' ');
-       return `<p style="margin:10px 0 4px"><b>Your list:</b> ${L.map(a=>a+'°').join(', ')}${L[L.length-1]<360-EPS?' <span class="pill warn">360° is missing: check the top of the menu again</span>':''}</p><p class="hint" style="margin:0">Doubling chain (1 stop apart): ${chain}</p>`;})()}
+       return `<p style="margin:10px 0 4px"><b>Your list:</b> ${L.map(a=>a+'°').join(', ')}${L[L.length-1]<360-EPS?' <span class="pill warn">360° is missing. Check the top of the menu again.</span>':''}</p><p class="hint" style="margin:0">Doubling chain (1 stop apart): ${chain}</p>`;})()}
   </div>`)}
   <h2>Frame rate</h2>
+  <p>Frame rate is how many pictures the camera records each second. It is the <b>second</b> thing you change in this test, after shutter angle.</p>
   <div class="grid2">
-    ${field('Normal frame rate (frames per second)',sel('cam.fps',[['24','24'],['23.976','23.976'],['25','25'],['30','30']],{num:true}),'The frame rate you’ll shoot N at. 23.976 and 24 work the same for this math.')}
-    ${field('Lowest frame rate the sensor can record',inp('cam.minF',{type:'number',ph:'6',r:true}),'How few frames per second the camera can really capture.'+how('How do I find the lowest frame rate?',`<ol><li>Look in the menu for a slow-motion or variable frame rate setting. Common names: <b>S&Q</b> (slow and quick), <b>Slow & Fast Motion</b>, <b>Off-speed</b>, <b>Variable Frame Rate</b>, <b>Sensor Frame Rate</b> or <b>Project vs. Sensor FPS</b>.</li><li>Turn it on and lower the frame rate until it won’t go lower. That number is your answer.</li><li>Make sure it’s the <b>sensor</b> frame rate (frames actually captured), not the project or playback rate. If the screen shows both, use the sensor/record one.</li><li>If your camera has <b>no</b> such setting, type your normal frame rate (24). That means you can’t use frame rate in your ladder.</li><li>Turn the setting back off when you’re done.</li></ol>`))}
-    ${field('Highest frame rate the sensor can record',inp('cam.maxF',{type:'number',ph:'60',r:true}),how('How do I find it?',`<ol><li>Same menu as above: raise the frame rate until it stops.</li><li>Some cameras need a smaller resolution for high frame rates. Use the highest number available <b>at the resolution you’re testing</b>.</li></ol>`))}
+    ${field('Normal frame rate (frames per second)',sel('cam.fps',[['24','24'],['23.976','23.976'],['25','25'],['30','30']],{num:true}),'The frame rate for the N take. 23.976 and 24 work the same for this math.')}
+    ${field('Lowest frame rate the sensor can record',inp('cam.minF',{type:'number',ph:'6',r:true}),'The fewest frames per second the camera can really capture.'+how('How do I find the lowest frame rate?',`<ol><li>Find the slow-motion or variable frame rate setting. Common names: <b>S&Q</b> (slow and quick), <b>Slow & Fast Motion</b>, <b>Off-speed</b>, <b>Variable Frame Rate</b>, <b>Sensor Frame Rate</b> or <b>Project vs. Sensor FPS</b>.</li><li>Turn it on.</li><li>Lower the frame rate until it won’t go lower. That number is your answer.</li><li>Use the <b>sensor</b> frame rate (frames really captured), not the project or playback rate. If the screen shows both, use the sensor/record one.</li><li>If there is no such setting, type your normal frame rate (24). Your ladder then can’t use frame rate.</li><li>Turn the setting back off when you’re done.</li></ol>`))}
+    ${field('Highest frame rate the sensor can record',inp('cam.maxF',{type:'number',ph:'60',r:true}),how('How do I find it?',`<ol><li>Use the same menu as above.</li><li>Raise the frame rate until it stops.</li><li>Some cameras need a smaller resolution for high frame rates. Use the highest number <b>at the resolution you’re testing</b>.</li></ol>`))}
   </div>
   <h2>Lens</h2>
-  <p>The lens stays at N for every take. You only need its range to read the numbers correctly.</p>
+  <p>The lens stays at N for every take. The page only needs its range to read the numbers.</p>
   <div class="grid3">
-    ${field('Lens',inp('cam.lens',{ph:'Example: Cooke S4 32mm'}))}
-    ${field('Widest T-stop (smallest number)',inp('cam.wide',{type:'number',ph:'1.5',r:true}),'Turn the lens ring all the way open and read the number at the mark.')}
-    ${field('Deepest T-stop (biggest number)',inp('cam.deep',{type:'number',ph:'22',r:true}),'Turn the ring all the way closed and read the number.')}
+    ${field('Lens',inp('cam.lens',{ph:'Example: 32mm prime'}))}
+    ${field('Widest T-stop (smallest number)',inp('cam.wide',{type:'number',ph:'1.5',r:true}),'Turn the lens ring all the way open. Read the number at the mark.')}
+    ${field('Deepest T-stop (biggest number)',inp('cam.deep',{type:'number',ph:'22',r:true}),'Turn the ring all the way closed. Read the number.')}
   </div>
   <h2>Light and scrims</h2>
   <div class="grid2">
-    ${field('How many <b>double</b> scrims fit your key light?',inp('cam.doubles',{type:'number',ph:'4',r:true}),'<span class="scrim-sw red"></span><b>Doubles have a red rim</b> and cut about 1 stop.'+how('How do I count them?',`<ol><li>Open the scrim bag that belongs to your key light (scrims only fit the light they’re made for).</li><li>Look at the rim (edge) of each scrim: <b>red = double</b>, <b>green = single</b>. That’s the standard color code on most scrim sets.</li><li>Count the full-size doubles (a full circle of mesh). “Half” scrims only cover half the circle; don’t count those.</li><li>No colored rim? Hold one up to a light: a double looks noticeably denser. If you’re still not sure, meter it: a double drops the reading about 1 stop, a single about ½.</li><li>Check how many the light’s scrim holder can hold at once. If it holds fewer than you have, type that smaller number.</li></ol>`))}
-    ${field('How many <b>single</b> scrims fit your key light?',inp('cam.singles',{type:'number',ph:'1',r:true}),'<span class="scrim-sw green"></span><b>Singles have a green rim</b> and cut about ½ stop. They make the half-stop takes, so the lens can stay at N.'+how('How do I count them?',`<ol><li>Singles have a <b>green</b> rim (doubles are red).</li><li>Count only full-size singles, not “half” scrims that cover half the circle.</li></ol>`))}
-    ${field('Extra light available (in stops)',inp('cam.headroom',{type:'number',ph:'3',r:true}),'How much brighter than a “normal” setup (180° shutter, no scrims) your tungsten key can get at the actor.'+how('How do I measure this? (5 minutes with the meter)',`<ol><li>Set the meter to your Exposure Index, ${fmtFps(Number(c.fps)||24)} frames per second and <b>180°</b>.</li><li>Put the light where you’d like it and spot-meter the grey card at the actor’s face with no scrims. Write it down (for example T2.8).</li><li>Now make the light as bright as you can at the actor without changing its look much: focus (spot) the beam, or move it a little closer. Take another reading (for example T5.6).</li><li>Count the full stops between the two readings. T2.8 → T4 → T5.6 is <b>2</b>. That’s your extra light.</li><li>Still short? A bigger light (a 2,000-watt instead of a 1,000-watt) usually adds about 1 stop.</li></ol>`))}
-    ${field('How long each take should play back (seconds)',inp('cam.playSec',{type:'number',ph:'10',r:true}),'Every take plays back for this long. Takes at a slower frame rate must record longer: at 6 frames per second, 10 seconds of playback means recording for 40.')}
+    ${field('How many <b>double</b> scrims fit your key light?',inp('cam.doubles',{type:'number',ph:'4',r:true}),'<span class="scrim-sw red"></span>A scrim is a wire screen that slides into the front of a light to dim it. <b>Doubles have a red rim</b> and cut about 1 stop. Scrims are the <b>last</b> thing you change, after shutter angle and frame rate.'+how('How do I count them?',`<ol><li>Open the scrim bag for your key light. Scrims only fit the light they’re made for.</li><li>Look at the rim (edge) of each scrim: <b>red = double</b>, <b>green = single</b>.</li><li>Count the full-size doubles (a full circle of mesh). Don’t count “half” scrims that cover half the circle.</li><li>If there is no colored rim, hold one up to a light. A double looks denser. If you still can’t tell, meter it: a double drops the reading about 1 stop, a single about ½.</li><li>Check how many the scrim holder takes at once. If it takes fewer than you have, type that smaller number.</li></ol>`))}
+    ${field('How many <b>single</b> scrims fit your key light?',inp('cam.singles',{type:'number',ph:'1',r:true}),'<span class="scrim-sw green"></span><b>Singles have a green rim</b> and cut about ½ stop. They cover a half stop when shutter angle and frame rate can’t.'+how('How do I count them?',`<ol><li>Singles have a <b>green</b> rim. Doubles are red.</li><li>Count only full-size singles. Don’t count “half” scrims.</li></ol>`))}
+    ${field('Extra light available (in stops)',inp('cam.headroom',{type:'number',ph:'3',r:true}),'How much brighter your tungsten key can get at the actor than a “normal” setup (180° shutter, no scrims).'+how('How do I measure this? (5 minutes with the meter)',`<ol><li>Set the meter to your Exposure Index, ${fmtFps(Number(c.fps)||24)} frames per second and <b>180°</b>.</li><li>Put the light where you want it. Take out all scrims.</li><li>Spot-meter the grey card at the actor’s face. Write it down (for example T2.8).</li><li>Make the light as bright as you can at the actor without changing its look much. Focus (spot) the beam, or move it a little closer.</li><li>Take another reading (for example T5.6).</li><li>Count the full stops between the two readings. T2.8 → T4 → T5.6 is <b>2</b>. That is your extra light.</li><li>If you are still short, a bigger light (2,000 watts instead of 1,000) usually adds about 1 stop.</li></ol>`))}
+    ${field('How long each take should play back (seconds)',inp('cam.playSec',{type:'number',ph:'10',r:true}),'Every take plays back for this long. Takes at a slower frame rate must record longer. At 6 frames per second, 10 seconds of playback means recording for 40.')}
   </div>
-  <div class="warn"><b>No ND filters, and leave the lens alone.</b> This test changes exposure only with shutter angle, frame rate and scrims. An ND filter or a lens change would add another variable (and the lens changes depth of field). If a take seems impossible without moving the lens, rethink your starting settings on step 4 instead. Any take that moves the lens gets a ⚠︎ warning.</div>
-  ${why('Why tungsten and scrims',`<p>A scrim is a wire-mesh screen in front of the lamp. It makes the light dimmer and changes nothing else: the direction, softness and color all stay the same. A <b>double</b> (<span class="scrim-sw red"></span>red rim) cuts about 1 stop and a <b>single</b> (<span class="scrim-sw green"></span>green rim) about ½ stop.</p><p style="margin:0">Don’t use a dimmer: dimming tungsten makes it more orange, so skin would get warmer as it gets darker, and then two things changed. Don’t move the light either: moving it changes contrast.</p>`)}
+  <div class="warn"><b>No ND filters. The lens stays at N.</b> Exposure changes in this order: <b>1. shutter angle</b>, <b>2. frame rate</b>, <b>3. scrims</b>. An ND filter or a lens change adds another variable. Moving the lens also changes depth of field. If a take seems impossible, change your starting settings on step 4. Any take that moves the lens gets a ⚠︎ warning.</div>
+  ${why('Why tungsten and scrims',`<p>A scrim makes the light dimmer and changes nothing else. Direction, softness and color stay the same. A <b>double</b> (<span class="scrim-sw red"></span>red rim) cuts about 1 stop. A <b>single</b> (<span class="scrim-sw green"></span>green rim) cuts about ½ stop.</p><p style="margin:0">No dimmer: dimming tungsten makes it more orange. Skin would get warmer as it gets darker, so two things would change. Don’t move the light either: moving it changes contrast.</p>`)}
   ${words(['ei','profile','kelvin','shutter','speed','fps','sensorfps','tstop','scrim','single','nd','dimmer','stop'])}`;
 }
 
@@ -957,13 +967,13 @@ function stepN(){
   const opts=[['','Choose your normal T-stop…']];
   for(let s=Math.ceil(p.sWide*3-EPS)/3;s<=p.sDeep+EPS;s+=1/3){ const r=Math.round(s*3)/3; const i=Math.round(r*3); opts.push([String(r),'T'+(THIRDS[i]??fmtT(r).slice(1))+(Math.abs(r-Math.round(r))>EPS?`  (${fmtT(r)} stop)`:'')]); }
   let warnHalf='';
-  return head(3,'Choose <em>N,</em> your normal stop.','N is the T-stop you really plan to shoot your film at. Every take in the test is named by how far it is from N: N+1 is one stop brighter, N−2 is two stops darker.')+
-  now('Picking the one T-stop that counts as “normal” for your film.','The whole test is measured from this point. Test at the stop you’ll really use: a test at T8 tells you little about a film you’ll shoot at T2.','you’ve picked N and can explain why you chose it.')+
+  return head(3,'Choose <em>N,</em> your normal stop.','N is the T-stop you plan to shoot your film at. Every take is named by its distance from N. N+1 is one stop brighter. N−2 is two stops darker. The lens stays at N for every take.')+
+  now('Picking the T-stop that counts as “normal” for your film.','Every take is measured from N.','you have picked N and can say why.')+
   `<div class="card key"><div class="grid2">
     ${field('N: your normal shooting stop',sel('N',opts))}
     <div class="stat"><span class="label">Your N</span><span class="big-num">${p.sN==null?'—':fmtT(p.sN)}</span></div>
   </div></div>${warnHalf}
-  ${why('How to choose N',`<ul style="margin:0;padding-left:20px"><li><b>Depth of field.</b> How much of the picture do you want sharp, from front to back? A smaller number means less in focus.</li><li><b>Your filters.</b> Diffusion or other filters in front of the lens cost light, so plan for them.</li><li><b>Your locations.</b> How much light can you actually get into those rooms?</li><li><b>Your lens.</b> Most lenses are sharpest a stop or two in from wide open.</li></ul>`)}
+  ${why('How to choose N',`<ul style="margin:0;padding-left:20px"><li><b>Depth of field.</b> Decide how much of the picture should be sharp, front to back. A smaller number puts less in focus.</li><li><b>Your filters.</b> Diffusion or other filters in front of the lens cost light. Plan for them.</li><li><b>Your locations.</b> Think about how much light you can get into those rooms.</li><li><b>Your lens.</b> Most lenses are sharpest a stop or two in from wide open.</li></ul>`)}
   ${words(['N','tstop','dof','stop'])}`;
 }
 
@@ -982,17 +992,17 @@ function stepMap(){
   const M=S.map, rung=Number(M.rung)||0;
   const ms=M.markers.map((m,i)=>({...m,i,s:parseReading(m.reading)}));
   const valid=ms.filter(m=>m.s!=null);
-  return head(6,'Map your <em>frame.</em>','Before you record, measure how bright each important thing in the shot is: skin, background, the brightest spot, the darkest shadow, and fabric if you have it in frame. Pin each reading on a photo of your frame and you’ll see where everything lands in every take.')+
-  now('Taking spot-meter readings of the important parts of your frame and pinning them on a photo.','When you review, you’ll know <em>why</em> something broke. For example: “the lamp was already 3 stops over N, so at N+2 it clipped.”','you have readings for at least the grey card, the skin (key and fill sides), the brightest spot and the darkest shadow you care about. Add fabric too if it’s in your frame.')+
-  `${why('What a spot reading tells you',`<p>With the 1° spot viewfinder (same meter settings as N), aim at one surface and press measure. The number is the T-stop that would make <em>that surface</em> look like middle grey. If N is ${fmtT(p.sN)} and the skin reads ${fmtT(p.sN+1)}, the skin is <b>1 stop brighter than grey: N+1</b>.</p><p style="margin:0">Then the ladder moves everything together. In the N+2 take, that same skin sits at <b>N+3</b>. Click the take buttons below to see it.</p>`)}
+  return head(6,'Map your <em>frame.</em>','Before you record, spot-meter the important things in the shot. Pin each reading on a photo of your frame. Then you can see where each one lands in every take.')+
+  now('Spot-metering the key parts of your frame.','In review, you will know <em>why</em> something broke.','you have readings for the grey card, both sides of the skin, the brightest spot and the darkest shadow.')+
+  `${why('What a spot reading tells you',`<ol style="margin:0 0 10px;padding-left:22px"><li>Keep the meter on the N settings.</li><li>Aim the 1° spot viewfinder at one surface.</li><li>Press measure.</li></ol><p>The number is the T-stop that would make <em>that surface</em> middle grey. If N is ${fmtT(p.sN)} and the skin reads ${fmtT(p.sN+1)}, the skin is <b>1 stop brighter than grey: N+1</b>.</p><p style="margin:0">Each take moves everything together. In the N+2 take, that skin sits at <b>N+3</b>. Click the take buttons below to see it.</p>`)}
   <div class="row noprint">
     <button class="btn" data-act="pickImg">${M.img?'Replace photo':'Add a photo of your frame'}</button>
-    ${M.img?`<button class="btn ${S.ui.adding?'primary':''}" data-act="toggleAdd">${S.ui.adding?'Now click the photo where you took the reading…':'+ Add a reading on the photo'}</button>`:''}
+    ${M.img?`<button class="btn ${S.ui.adding?'primary':''}" data-act="toggleAdd">${S.ui.adding?'Now click the photo where you took the reading':'+ Add a reading on the photo'}</button>`:''}
     <button class="btn ghost" data-act="addMarker">+ Add a reading without a photo</button>
     ${M.img?'<button class="btn small ghost" data-act="rmImg">Remove photo</button>':''}
   </div>
-  <p class="hint">Use a still from the monitor or a phone photo taken next to the camera. It stays on this computer only.</p>
-  <span class="label" style="margin-top:14px">Show the frame as it looks in take…</span>
+  <p class="hint">Use a still from the monitor, or a phone photo taken next to the camera. It stays on this computer only.</p>
+  <span class="label" style="margin-top:14px">Show the frame as it looks in take</span>
   <div class="rungbar">${RUNGS.map(o=>`<button class="${Math.abs(o-rung)<EPS?'on':''}" data-act="mapRung" data-arg="${o}">${fmtO(o)}</button>`).join('')}</div>
   <p class="hint">Showing <b>${fmtO(rung)}</b>: ${esc(plainO(rung))}.</p>
   ${M.img?`<div class="map ${S.ui.adding?'adding':''}" id="mapBox"><img src="${M.img}" alt="Test frame with meter readings" id="mapImg">${ms.map(m=>{const v=m.s==null?null:m.s-p.sN+rung;const z=v==null?'n':zone(v);return `<div class="mk" style="left:${m.x}%;top:${m.y}%"><span class="dotn">${m.i+1}</span><span class="tag ${z}">${m.s==null?esc(m.label||'?'):`${esc(fmtT(m.s))} · ${fmtO(v)}`}</span></div>`;}).join('')}</div>`:''}
@@ -1001,14 +1011,14 @@ function stepMap(){
     ${ms.map(m=>`<tr><td class="mono">${m.i+1}</td><td style="min-width:170px">${sel(`map.markers.${m.i}.label`,MK_LABELS)}</td><td style="min-width:110px">${inp(`map.markers.${m.i}.reading`,{ph:'Example: 4 1/3',cls:'sm',r:true})}</td><td class="mono">${m.s==null?'—':fmtO(m.s-p.sN)}</td><td class="mono"><b>${m.s==null?'—':fmtO(m.s-p.sN+rung)}</b></td><td><button class="btn small ghost" data-act="rmMarker" data-arg="${m.i}" aria-label="Delete reading">✕</button></td></tr>`).join('')}
   </tbody></table></div>`:'<p class="muted">No readings yet.</p>'}
   ${valid.length?`<h3>Where everything lands, take by take</h3>
-  <p class="hint">Each box shows how many stops brighter (+) or darker (−) than middle grey that thing is in that take. After the test, fill in your clip point and noise floor below to color the chart.</p>
+  <p class="hint">Each box shows how many stops brighter (+) or darker (−) than middle grey that thing is in that take. After the test, fill in your clip point and noise floor below. The chart then shows colors.</p>
   <div class="tbl-wrap"><table class="heat"><thead><tr><th>What</th>${RUNGS.map(o=>`<th>${fmtO(o)}</th>`).join('')}</tr></thead><tbody>
   ${valid.map(m=>`<tr><td class="lbl">${m.i+1}. ${esc(m.label)}</td>${RUNGS.map(o=>{const v=m.s-p.sN+o;return `<td class="z-${zone(v)}">${fmtO(v).replace('N','')||'0'}</td>`;}).join('')}</tr>`).join('')}
   </tbody></table></div>`:''}
   <div class="card soft"><span class="label">After the test (optional)</span>
     <div class="grid2">
-      ${field('Clip point: how many stops above grey?',inp('map.clip',{type:'number',ph:'Example: 3',r:true}),'Find the first take where the <b>grey card itself</b> turns into a flat line at the top of the waveform. That take’s number (for example N+3 → 3) is your clip point. Leave it blank if it never clipped.')}
-      ${field('Noise floor: how many stops below grey?',inp('map.floor',{type:'number',ph:'Example: 4',r:true}),'The first take where the grey card dissolves into noise.')}
+      ${field('Clip point: how many stops above grey?',inp('map.clip',{type:'number',ph:'Example: 3',r:true}),'Clip means too bright: flat white with no detail. Find the first take where the <b>grey card</b> becomes a flat line at the top of the waveform. Type that take’s number (N+3 → 3). Leave it blank if it never clipped.')}
+      ${field('Noise floor: how many stops below grey?',inp('map.floor',{type:'number',ph:'Example: 4',r:true}),'The first take where the grey card turns into noise.')}
     </div>
     <p class="hint" style="margin:0"><span class="pill bad">red</span> too bright, detail lost · <span class="pill ok">green</span> still has detail · <span class="pill" style="background:var(--blue-soft);color:var(--blue)">blue</span> lost in noise</p>
   </div>
@@ -1017,29 +1027,29 @@ function stepMap(){
 
 /* ---------- STEP 7 · SHOOT ---------- */
 function stepShoot(){
-  const L=ladder(); if(!L) return head(7,'Take this page <em>to the floor.</em>','')+needN();
-  if(!L.base.ready) return head(7,'Take this page <em>to the floor.</em>','')+needStart();
+  const L=ladder(); if(!L) return head(7,'Shoot the <em>ladder.</em>','')+needN();
+  if(!L.base.ready) return head(7,'Shoot the <em>ladder.</em>','')+needStart();
   const {rows,base,p}=L, pi='p'+curProf(), T=S.takes[pi]||{};
   const done=RUNGS.filter(o=>T[rk(o)]?.shot).length;
   const cl=[
-    'Tungsten light locked in place. Stand, lamp head and beam knob taped.',
+    'Tungsten light locked. Stand, lamp head and beam knob taped.',
     `Starting scrims are in: <b>${[base.D0?base.D0+' double'+(base.D0>1?'s':''):'',base.G0?base.G0+' single':''].filter(Boolean).join(' + ')||'none'}</b>.`,
     'Distance from the light to the actor measured and written down.',
-    `Spot reading of the grey card says <b>${fmtT(p.sN)}</b>, and a dome reading at the nose agrees (meter set to ISO ${esc(S.cam.ei)}, ${fmtFps(p.F0)} frames per second, ${fmtAng(base.A0)} shutter).`,
+    `Grey card spot-meters <b>${fmtT(p.sN)}</b>. A dome reading at the nose agrees. Meter set to ISO ${esc(S.cam.ei)}, ${fmtFps(p.F0)} frames per second, ${fmtAng(base.A0)} shutter.`,
     'Dimmer not used, or taped so nobody touches it.',
     `White balance set by hand to ${esc(S.cam.wb||3200)}K (not auto).`,
     `Exposure Index set to ${esc(S.cam.ei)} (the camera’s native rating).`,
-    'ND filter out. Auto iris, auto ISO and every other automatic setting off. The ladder uses only shutter angle, frame rate and scrims, and the lens stays at N.',
+    'ND filter out. Auto iris, auto ISO and every other automatic setting off. The lens stays at N. Only shutter angle, frame rate and scrims change, in that order.',
     'Grey card checked: about 40–45 IRE on the waveform.',
     'Slate is readable in a small thumbnail.'
   ];
-  return head(7,'Take this page <em>to the floor.</em>','Check off the list, then shoot the takes from top to bottom. Check off each one as soon as it’s recorded. If anything moves or changes, stop, lock it again, and reshoot.')+
-  now(`Recording all 15 takes for the <b>${esc(profiles()[curProf()])}</b> profile and logging each one.`,'This footage is the evidence for everything you’ll decide later. A take that isn’t logged or slated can’t be used.','all 15 takes are checked off.')+
+  return head(7,'Shoot the <em>ladder.</em>','Check off the list below. Shoot the takes from top to bottom. Check off each take as soon as it is recorded. If anything moves, stop, lock it again, and reshoot.')+
+  now(`Recording and logging all 15 takes in <b>${esc(profiles()[curProf()])}</b>.`,'A take that isn’t slated and logged can’t be used.','all 15 takes are checked off.')+
   profTabs()+
   `<h2>Before the first take</h2><div class="card">${cl.map((t,i)=>chk(`checklist.${pi}_${i}`,t)).join('')}</div>
-  <div class="card soft"><span class="label">Write down before rolling</span><p style="margin:0" class="mono">N ${fmtT(p.sN)} · Exposure Index ${esc(S.cam.ei)} · distance ${esc(S.setup.dist||'—')} · light ${esc(S.setup.fixture||'—')} · profile ${esc(profiles()[curProf()])}</p><p class="hint" style="margin:6px 0 0">(From step 4. Fill in any blanks there.)</p></div>
+  <div class="card soft"><span class="label">Write down before rolling</span><p style="margin:0" class="mono">N ${fmtT(p.sN)} · Exposure Index ${esc(S.cam.ei)} · distance ${esc(S.setup.dist||'—')} · light ${esc(S.setup.fixture||'—')} · profile ${esc(profiles()[curProf()])}</p><p class="hint" style="margin:6px 0 0">From step 4. Fill in any blanks there.</p></div>
   <h2>Take log <span class="pill ${done===RUNGS.length?'ok':'neutral'}">${done} of ${RUNGS.length} recorded</span></h2>
-  <p class="hint">Settings come from your ladder. On takes where scrims change, spot-meter the grey card (meter on the N settings). If it isn’t what you expected, type the real reading and the math shows where that take really landed.</p>
+  <p class="hint">Settings come from your ladder. When scrims change, spot-meter the grey card with the meter on the N settings. Type the real reading. The page shows where that take really landed.</p>
   <div class="tbl-wrap"><table>
    <thead><tr><th>Take #</th><th>Take · what to write on the slate</th><th>Record for</th><th>Recorded?</th><th>Grey card spot reading after scrim change</th><th>What the waveform showed</th><th>Verdict</th></tr></thead>
    <tbody>${rows.map((r,i)=>{
@@ -1054,7 +1064,7 @@ function stepShoot(){
        <td style="min-width:110px">${r.scrimChange?`<input class="sm" type="text" data-bind="${path}.inc" data-r="1" value="${esc(t.inc||'')}" placeholder="expect ${esc(fmtT(r.incident).slice(1))}">${trueOff}`:'<span class="muted">no scrim change</span>'}</td>
        <td style="min-width:180px"><input class="sm" type="text" data-bind="${path}.notes" value="${esc(t.notes||'')}" placeholder="Example: skin at 70 IRE, card flat at top"></td>
        <td style="min-width:130px">${sel(`${path}.verdict`,[['',' '],['ok','✓ still good'],['mid','~ borderline'],['bad','✗ broken']],{cls:'sm',r:false})}</td></tr>`;}).join('')}</tbody></table></div>
-  ${why('How to slate',`<p style="margin:0">Every take’s slate shows how far it is from N (N+3, N−1½…) big enough to read in a small thumbnail, plus the T-stop, shutter, frame rate and scrims. The small grey line under each take above is exactly what to write. “fps” on the slate means frames per second.</p>`)}
+  ${why('How to slate',`<ol style="margin:0;padding-left:22px"><li>Write the take’s distance from N (N+3, N−1½…) big enough to read in a small thumbnail.</li><li>Add the T-stop, shutter, frame rate and scrims.</li><li>Copy the small grey line under each take above. “fps” means frames per second.</li></ol>`)}
   ${words(['slate','rung','fps','scrim','spot','waveform','ire','nd','ei'])}`;
 }
 
@@ -1063,12 +1073,14 @@ function stepOneLight(){
   const pi='p'+curProf(), base=`analysis.${pi}`;
   const A=S.analysis[pi]||{}, ruler=A.ruler||[];
   const c1=A.firstClip&&A.firstClip!=='none'?Number(A.firstClip):null, l1=A.shadowLost&&A.shadowLost!=='none'?Math.abs(Number(A.shadowLost)):null;
-  return head(8,'Review 1: what the <em>sensor</em> did.','Set one color correction on the N take, then copy it, unchanged, onto every other take. No fixing individual takes. Any difference you see now came from the camera, not from grading.')+
-  now(`Watching all 15 <b>${esc(profiles()[curProf()])}</b> takes with the same single correction (“one light”) and writing down where things start to break.`,'This shows the raw truth of what the sensor recorded. It’s where your on-set rules come from.','every box below has an answer written as a take number (like N+2), not a describing word.')+
+  return head(8,'Review 1: what the <em>sensor</em> did.','“One light” means one color correction for every take. Set it on the N take. Copy it, unchanged, onto every other take. Don’t fix single takes. Any difference you see now comes from the camera.')+
+  now(`Watching all 15 <b>${esc(profiles()[curProf()])}</b> takes with one light and noting where things break.`,'Your on-set rules come from what the sensor really recorded.','every box has a take number (like N+2), not a describing word.')+
   profTabs()+
   `<ol class="steps-list">
-    <li><div>Play the takes in order, from +5 down to −5. Watch the <b>skin first</b>, then the fabric, then the chart.</div></li>
-    <li><div>On the waveform, find where the skin turns into a <b>flat line near the top</b> (clipping) as takes get brighter, and where the shadows turn into <b>jittery noise</b> as they get darker.</div></li>
+    <li><div>Play the takes in order, from +5 down to −5.</div></li>
+    <li><div>Watch the <b>skin first</b>. Then the fabric. Then the chart.</div></li>
+    <li><div>Brighter takes: on the waveform, find where the skin becomes a <b>flat line near the top</b>. That is clipping.</div></li>
+    <li><div>Darker takes: find where the shadows turn into <b>jittery noise</b>.</div></li>
     <li><div>Write every answer as a <b>take number</b>. “Nothing important above N+2” is a rule someone can follow. “It got blown out” is not.</div></li>
   </ol>
   <div class="card"><span class="label">One-light analysis</span><div class="grid2">
@@ -1081,15 +1093,15 @@ function stepOneLight(){
   </div>
   ${field('Other things you noticed',`<textarea data-bind="${base}.notes">${esc(A.notes||'')}</textarea>`)}</div>
   <h3>Stops ruler: shade the boxes where detail survives</h3>
-  <p class="hint">Click a box to shade it. Shade every take where you can still see real detail.</p>
+  <p class="hint">Click a box to shade it. Shade every take that still shows real detail.</p>
   <div class="ruler">${[-5,-4,-3,-2,-1,0,1,2,3,4,5].map((o,i)=>`<button class="${ruler[i]?'on':''} ${o===0?'isN':''}" data-act="ruler" data-arg="${i}" aria-pressed="${!!ruler[i]}" aria-label="${fmtO(o)}"></button>`).join('')}</div>
   <div class="ruler-l">${[-5,-4,-3,-2,-1,0,1,2,3,4,5].map(o=>`<span>${o===0?'N':(o>0?'+':'−')+Math.abs(o)}</span>`).join('')}</div>
   <p class="hint">← darker · shadows · noise floor &nbsp;&nbsp;·&nbsp;&nbsp; N (normal) &nbsp;&nbsp;·&nbsp;&nbsp; brighter · highlights · clipping →</p>
   <div class="card"><span class="label">Clip point log</span><div class="grid2">
     ${field('First bright area clips at',sel(base+'.firstClip',rungOpts(1)))}
     ${field('Shadow detail is lost at',sel(base+'.shadowLost',rungOpts(-1)))}
-    ${field('Usable stops',inp(base+'.usable',{type:'number',ph:c1!=null&&l1!=null?String(c1+l1):'Example: 6'}),c1!=null&&l1!=null?`From your answers: about <b>${fmtStops(c1+l1,false)}</b> stops between clip and lost shadows.`:'The number of stops between where highlights clip and where shadow detail is lost.')}
-    ${field('My rating (Exposure Index)',inp(base+'.myEI',{type:'number',ph:String(S.cam.ei||800)}),'The Exposure Index you’d use for this profile after seeing these results. Step 10 helps you decide.')}
+    ${field('Usable stops',inp(base+'.usable',{type:'number',ph:c1!=null&&l1!=null?String(c1+l1):'Example: 6'}),c1!=null&&l1!=null?`From your answers: about <b>${fmtStops(c1+l1,false)}</b> stops between clip and lost shadows.`:'The stops between where highlights clip and where shadow detail is lost.')}
+    ${field('My rating (Exposure Index)',inp(base+'.myEI',{type:'number',ph:String(S.cam.ei||800)}),'The Exposure Index you would use for this profile now. Step 10 helps you decide.')}
   </div></div>
   ${words(['onelight','grade','clip','noise','waveform','N','ei'])}`;
 }
@@ -1099,13 +1111,13 @@ function stepBestLight(){
   const pi='p'+curProf(), base=`analysis.${pi}`, A=S.analysis[pi]||{};
   const ov=A.overRec==='none'?5:Number(A.overRec), un=A.underRec==='none'?-5:Number(A.underRec);
   const lat=(A.overRec&&A.underRec)?`+${fmtStops(ov,false)} / −${fmtStops(Math.abs(un),false)}`:'+__ / −__';
-  return head(9,'Review 2: <em>assigning latitude.</em>','Now the colorist rescues each take on its own. Bring the bright takes down and the dark takes up until the picture breaks. The last take that still recovers cleanly, in each direction, is your latitude for this profile.')+
-  now(`Grading each <b>${esc(profiles()[curProf()])}</b> take on its own (“best light”) to find how far you can go and still fix it.`,'This tells you how much a mistake on set can be saved in post, and how much can’t.','you’ve found the last take that recovers cleanly in each direction, and your latitude shows below.')+
+  return head(9,'Review 2: <em>your latitude.</em>','“Best light” means each take gets its own correction. Bring the bright takes down. Bring the dark takes up. Stop when the picture breaks. The last clean take in each direction is your <b>latitude</b>: how far over and under N you can shoot and still fix it.')+
+  now(`Grading each <b>${esc(profiles()[curProf()])}</b> take on its own (best light).`,'It shows how big a mistake on set can be fixed in post.','you have the last clean take in each direction and your latitude shows below.')+
   profTabs()+
-  `<p>“<b>Recovers cleanly</b>” means it can be made to match the N take with no visible damage: no color shifts, no blotches, no crawling noise.</p>
+  `<p>“<b>Recovers cleanly</b>” means it can match the N take with no visible damage. No color shifts. No blotches. No crawling noise.</p>
   <div class="grid2">
-    <div class="card soft"><span class="label">Bright takes, brought down: broken looks like</span>Bright areas turn grey and waxy, skin looks flat, and whites turn cyan or magenta where a color channel clipped. Once a channel has clipped, no grade can bring it back.</div>
-    <div class="card soft"><span class="label">Dark takes, brought up: broken looks like</span>Noise blooms in the mid-tones first, shadows show bands and blotches, and color goes thin and washed out. If it crawls with noise at 100% zoom, it fails.</div>
+    <div class="card soft"><span class="label">Bright takes, brought down: signs it broke</span>Bright areas turn grey and waxy. Skin looks flat. Whites turn cyan or magenta where a color channel clipped. No grade can bring back a clipped channel.</div>
+    <div class="card soft"><span class="label">Dark takes, brought up: signs it broke</span>Noise shows up in the mid-tones first. Shadows show bands and blotches. Color goes thin and washed out. If it crawls with noise at 100% zoom, it fails.</div>
   </div>
   <div class="card"><span class="label">Best-light analysis</span><div class="grid2">
     ${field('Last bright take that recovers cleanly',sel(base+'.overRec',rungOpts(1)))}
@@ -1119,7 +1131,7 @@ function stepBestLight(){
     ${field('Skin looks best at',sel(base+'.bestSkin',rungOpts(0),{r:false}))}
   </div></div>
   <div class="card key"><span class="label">Assigned latitude · ${esc(profiles()[curProf()])}</span><span class="big-num">${lat}</span> <span class="muted">stops</span>
-  <p class="hint" style="margin:8px 0 0">That’s how many stops brighter (+) and darker (−) than N you can shoot and still fix. Say what standard you used to judge “clean” in your write-up.</p></div>
+  <p class="hint" style="margin:8px 0 0">How many stops brighter (+) and darker (−) than N you can shoot and still fix. In your write-up, say how you judged “clean”.</p></div>
   ${words(['bestlight','latitude','grade','clip','noise','rolloff','N'])}`;
 }
 
@@ -1136,8 +1148,8 @@ function eiAdvice(A){
 function stepProfiles(){
   const A=S.analysis.p0||{}, a=eiAdvice(A), prof=profiles()[0];
   const lat=(A.overRec&&A.underRec)?`+${fmtStops(A.overRec==='none'?5:Number(A.overRec),false)} / −${fmtStops(A.underRec==='none'?5:Math.abs(Number(A.underRec)),false)}`:'finish Review 2 first';
-  return head(10,'Your profile and your <em>Exposure Index.</em>','You’ve seen what your camera does in <b>'+esc(prof)+'</b>. Now describe how it behaves and decide what Exposure Index to rate it at on your shoot.')+
-  now('Writing down how your profile handles bright and dark areas, and choosing the Exposure Index you’ll shoot at.','The Exposure Index you choose decides where skin lands on every setup of your film. Getting it right protects the things you care about most.','both notes are written, you have a verdict, and you’ve decided on an Exposure Index.')+
+  return head(10,'Your profile and your <em>Exposure Index.</em>','You have seen what your camera does in <b>'+esc(prof)+'</b>. Describe how it behaves. Then decide the Exposure Index for your shoot.')+
+  now('Describing your profile and choosing your Exposure Index.','Your Exposure Index decides where skin lands in every shot of your film.','both notes are written, you have a verdict, and you have chosen an Exposure Index.')+
   `<div class="card key"><span class="label">Assigned latitude · ${esc(prof)}</span><span class="big-num">${lat}</span></div>
   <div class="card"><div class="grid2">
     ${field('How bright areas fade to white (brighter takes)',`<textarea data-bind="profileCmp.p0.roll" placeholder="Example: highlights roll off smoothly until N+2, then go flat">${esc(S.profileCmp.p0?.roll||'')}</textarea>`)}
@@ -1146,7 +1158,7 @@ function stepProfiles(){
   ${field('Verdict: when would you use this profile?',inp('profileCmp.p0.verdict',{ph:'Example: night interiors with practicals in frame',r:true}))}</div>
   <h2>Should you change the Exposure Index?</h2>
   <div class="card">${a?`<p style="margin:0">${a.txt}</p>`:'<p class="muted" style="margin:0">Finish Review 2 (best light) first.</p>'}</div>
-  ${why('How changing the Exposure Index works',`<p>Rate the camera <b>“faster”</b> (a higher number than native) and your meter asks for less light. Skin lands lower, which leaves more room above it before clipping, and you pay for it with more shadow noise. Rate it <b>“slower”</b> (a lower number) and you get cleaner shadows with less room for bright areas.</p><p style="margin:0">Your creative goals can override the balanced number. If you need to protect lamps and windows in the shot, rate faster. <b>Whatever you pick, shoot the ladder again at the new rating to prove it.</b></p>`)}
+  ${why('How changing the Exposure Index works',`<p><b>Rate “faster”</b> (a higher number than native): the meter asks for less light. Skin lands lower. You get more room above it before clipping, and more noise in the shadows.</p><p><b>Rate “slower”</b> (a lower number): cleaner shadows, less room for bright areas.</p><p style="margin:0">Your creative goals can override the balanced number. To protect lamps and windows in the shot, rate faster. <b>Whatever you pick, shoot the ladder again at the new rating to prove it.</b></p>`)}
   ${words(['profile','rolloff','ei','rerate','latitude','practical'])}`;
 }
 
@@ -1169,13 +1181,13 @@ function suggestRules(){
 }
 function stepRules(){
   const rules=S.rules||[];
-  return head(11,'What you <em>live by.</em>','One page of rules your gaffer and First Assistant Camera can hold you to. A good rule names a number and a direction, so anyone can check it on set, where there’s no time to argue.')+
-  now('Turning your results into short rules your crew can check on set.','This is the real payoff of the test. On your shoot, these rules replace guessing.','you have at least 3 rules and each one shows a green “checkable” tag.')+
+  return head(11,'Your on-set <em>rules.</em>','Write one page of rules your gaffer and First Assistant Camera can check you on. A good rule names a number and a direction. Anyone can check it on set.')+
+  now('Turning your results into short rules for your crew.','On your shoot, these rules replace guessing.','you have at least 3 rules and each one shows a green “checkable” tag.')+
   `<div class="card soft"><span class="label">Suggested from your results</span>
-   ${suggestRules().map((r,i)=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(r)}</span><button class="btn small noprint" data-act="useRule" data-arg="${i}">Use this</button></div>`).join('')||'<p class="muted" style="margin:0">Finish steps 8–10 to get suggestions.</p>'}
+   ${suggestRules().map((r,i)=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(r)}</span><button class="btn small noprint" data-act="useRule" data-arg="${i}">Use this</button></div>`).join('')||'<p class="muted" style="margin:0">Finish steps 8–10 to see suggestions.</p>'}
   </div>
   <h2>My on-set rules</h2>
-  <p class="hint">Patterns that work: “Never place skin above N+__.” · “Below N−__, add light instead of raising the Exposure Index.” · “Use profile __ for day exteriors.” Rules with no number, or with describing words like “too bright” that nobody can check, get flagged.</p>
+  <p class="hint">Patterns that work: “Never place skin above N+__.” · “Below N−__, add light instead of raising the Exposure Index.” · “Use profile __ for day exteriors.” Rules get flagged if they have no number, or use describing words like “too bright”.</p>
   ${rules.map((r,i)=>{const hasNum=/N\s*[+−-]|\d/.test(r||'');const vague=VAGUE.test(r||'');
     return `<div style="margin:10px 0"><div class="row" style="flex-wrap:nowrap"><span class="mono muted">${String(i+1).padStart(2,'0')}</span>${inp('rules.'+i,{r:true})}<button class="btn small ghost" data-act="rmRule" data-arg="${i}" aria-label="Delete rule">✕</button></div>
     ${r?`<div class="lint">${!hasNum?'<span class="pill bad">needs a number</span> ':''}${vague?`<span class="pill warn">describing word: “${esc((r.match(VAGUE)||[''])[0])}”, so replace it with a number</span> `:''}${hasNum&&!vague?'<span class="pill ok">checkable</span>':''}</div>`:''}</div>`;}).join('')}
@@ -1188,15 +1200,15 @@ function stepPacket(){
   const L=ladder(), g=S.group, c=S.cam, ps=profiles();
   const f=v=>v?(v==='none'?'held to the end':fmtO(Number(v))):'—';
   const members=g.members.filter(m=>m.name).map(m=>`${esc(m.name)}${m.role?` <span class="muted">(${esc(m.role.split(':')[0])})</span>`:''}`).join(', ');
-  let html=head(12,'Your <em>packet.</em>','Everything below is your hand-in (deliverables D1–D4). Print it or save it as a PDF for Blackboard, and export the group file so everyone keeps a copy.')+
-  now('Putting everything into one document to hand in.','This is what gets graded, and it’s the reference you’ll bring to your own shoots.','the PDF is uploaded to Blackboard and every group member has the exported group file.')+
+  let html=head(12,'Your <em>packet.</em>','Everything below is your hand-in (D1–D4). Save it as a PDF and upload it to Blackboard. Then export the group file so every member keeps a copy.')+
+  now('Putting everything into one document to hand in.','This is what gets graded, and you will use it on your own shoots.','the PDF is on Blackboard and every member has the group file.')+
   `<div class="row noprint" style="margin:10px 0 24px">
     <button class="btn primary" data-act="print">Print / Save as PDF</button>
     <button class="btn" data-act="export">Export group file</button>
     <button class="btn" data-act="import">Import group file</button>
     ${GROUP?'':'<button class="btn ghost" data-act="newGroup">Start a new group</button>'}
   </div>
-  <p class="hint noprint">To save a PDF: click Print, then choose “Save as PDF” as the printer. <b>Export group file</b> downloads a small file with all your work. A teammate opens this page and clicks <b>Import group file</b> to continue on their laptop.</p>
+  <p class="hint noprint">To save a PDF: click Print. Choose “Save as PDF” as the printer. <b>Export group file</b> downloads a small file with all your work. To continue on another laptop, open this page there and click <b>Import group file</b>.</p>
   <div class="card key"><span class="label">FILM 393 · Camera test</span>
     <h2 style="margin-top:0">${esc(g.name||'Group')} <span class="muted" style="font-size:18px">${esc(g.section)} ${esc(g.date)}</span></h2>
     <p style="margin:0">${members||'<span class="muted">No members listed</span>'}</p>
@@ -1239,7 +1251,7 @@ function issues(){
     const toks=raw.split(/[,\s]+/).map(t=>t.trim()).filter(Boolean);
     const junk=toks.filter(t=>!/^\d+(\.\d+)?°?$/.test(t));
     const nums=angleList(c);
-    if(!raw) add('bad','<b>Fill in your shutter angle list.</b> Scroll through your camera’s shutter-angle menu and type every angle, separated by commas (for example: 11.25, 22.5, 45, 90, 172.8, 180, 360). If your camera lets you type any angle, choose “I can type any number” instead.',2);
+    if(!raw) add('bad','<b>Fill in your shutter angle list.</b> Scroll through your camera’s shutter-angle menu. Type every angle, with commas between them (for example: 11.25, 22.5, 45, 90, 172.8, 180, 360). If your camera lets you type any angle, choose “I can type any number” instead.',2);
     else{
       if(junk.length&&junk.every(t=>/^\d+F$/i.test(t))) add(nums.length>=3?'warn':'bad',`Your list has <b>${esc(junk.slice(0,4).join(', '))}${junk.length>4?'…':''}</b>. Those are the camera’s <b>slow-shutter frame counts</b> (64F = 64 frames), not shutter angles${nums.length>=3?', so they’re being ignored. You can delete them.':'. In the camera’s shutter menu, switch the display to <b>Angle</b> (degrees), then type every angle it shows, separated by commas.'}`,2);
       else if(junk.length) add(nums.length>=3?'warn':'bad',`Your shutter angle list has something that isn’t an angle: <b>${esc(junk.join(', '))}</b>. ${nums.length>=3?'It’s being ignored; you can delete it.':'Type only numbers, separated by commas (for example: 45, 90, 180, 360).'}`,2);
@@ -1252,20 +1264,20 @@ function issues(){
   else if(Number(c.minF)>F0||Number(c.maxF)<F0) add('warn',`Your frame-rate range (${c.minF}–${c.maxF}) doesn’t include your normal ${F0} frames per second. Check those two numbers.`,2);
   if(tToS(c.wide)==null||tToS(c.deep)==null) add('bad','Fill in your lens’s <b>widest and deepest T-stop</b>.',2);
   if(blank(c.doubles)) add('bad','Count your <b>double scrims</b> (red rim).',2);
-  else if(Number(c.doubles)===0) add('warn','You listed <b>0 double scrims</b>. The brightest and darkest takes need them. Get a scrim bag for your key light.',2);
-  if(!blank(c.singles)&&Number(c.singles)===0) add('warn','You listed <b>0 single scrims</b> (green rim). Without one, some half-stop takes may have to move the lens.',2);
-  if(blank(c.headroom)) add('bad','Measure your <b>extra light available</b> (the “How do I measure this?” link shows how).',2);
+  else if(Number(c.doubles)===0) add('warn','You listed <b>0 double scrims</b>. The brightest and darkest takes need them. Get the scrim bag for your key light.',2);
+  if(!blank(c.singles)&&Number(c.singles)===0) add('warn','You listed <b>0 single scrims</b> (green rim). Without one, some half-stop takes may not be possible.',2);
+  if(blank(c.headroom)) add('bad','Measure your <b>extra light available</b>. The “How do I measure this?” link shows how.',2);
   if(S.N==null){ add('bad','Choose <b>N</b>, your normal shooting stop.',3); return out; }
   const L=ladder(); if(!L||!L.base.ready) return out;
   const p=L.p, b=L.base, light=log2(180/b.A0)+b.D0+0.5*b.G0;
-  if(light>p.headroom+EPS) add('bad',`Your starting settings need <b>${fmtStops(light,false)} stops</b> of extra light but you only have ${fmtStops(p.headroom,false)}. Choose a larger starting angle or bring a bigger light.`,4);
+  if(light>p.headroom+EPS) add('bad',`Your starting settings need <b>${fmtStops(light,false)} stops</b> of extra light. You only have ${fmtStops(p.headroom,false)}. Choose a larger starting angle, or bring a bigger light.`,4);
   const failing=L.rows.filter(r=>!r.isN&&!(r.complete&&r.match&&!r.problems.length));
   if(failing.length) add('bad',`<b>${failing.length} take${failing.length>1?'s don’t':' doesn’t'} check out</b> on the ladder (${failing.map(r=>fmtO(r.o)).join(', ')}).`,5);
   const lens=L.rows.filter(r=>r.irisMoved).length;
-  if(lens) add('warn',`<b>${lens} take${lens>1?'s move':' moves'} the lens.</b> Fix your shutter-angle list or scrim count if you can.`,5);
+  if(lens) add('warn',`<b>${lens} take${lens>1?'s move':' moves'} the lens.</b> The lens stays at N. Check your shutter-angle list, frame rates and scrim count.`,5);
   const gc=parseReading(S.setup.grey);
   if(gc==null&&S.step>=4) add('warn','On test day: spot-meter the grey card and type the reading on step 4.',4);
-  else if(gc!=null&&Math.abs(gc-p.sN)>0.17) add('bad',`Your grey card reads <b>${esc(S.setup.grey)}</b> but N is <b>${fmtT(p.sN)}</b>. Move the light until the grey card reads exactly N, then lock it.`,4);
+  else if(gc!=null&&Math.abs(gc-p.sN)>0.17) add('bad',`Your grey card reads <b>${esc(S.setup.grey)}</b> but N is <b>${fmtT(p.sN)}</b>. Adjust the light until the grey card reads exactly N. Then lock it.`,4);
   return out;
 }
 function issuesBox(){
@@ -1284,8 +1296,8 @@ function render(focusMain){
   const m=document.getElementById('main');
   let body; try{ body=STEPS[S.step].f(); }catch(e){ console.error(e); body=`<div class="bad">Something went wrong on this step: ${esc(e.message)}</div>`; }
   const guessN=(String(S.group.name||'').match(/\d+/)||[])[0];
-  const picker=!GROUP?`<div class="warn noprint" style="margin-top:0;border-left-color:var(--blue);background:var(--blue-soft)"><b>Which group are you?</b> Pick your number to share your work live with your group (on every laptop). Everything you’ve done on this laptop comes with you.<div class="row" style="margin-top:10px">${[1,2,3,4,5,6,7,8].map(n=>`<button class="btn small ${String(n)===guessN?'primary':''}" data-act="pickGroup" data-arg="${n}">Group ${n}</button>`).join('')}</div></div>`:'';
-  const banner=picker+(baseOffer?`<div class="warn noprint" style="margin-top:0"><b>This laptop has earlier work saved from the main link</b> (${esc(baseOffer.label)}). If it’s your group’s work, bring it in. It’s <b>added</b> to your group’s work without replacing anything anyone already typed.<div class="row" style="margin-top:10px"><button class="btn primary small" data-act="importBase">Yes, bring it in</button><button class="btn small" data-act="skipBase">No, it’s not ours</button></div></div>`:'');
+  const picker=!GROUP?`<div class="warn noprint" style="margin-top:0;border-left-color:var(--blue);background:var(--blue-soft)"><b>Pick your group number.</b> Your work is then shared live with your group on every laptop. Everything you did on this laptop comes with you.<div class="row" style="margin-top:10px">${[1,2,3,4,5,6,7,8].map(n=>`<button class="btn small ${String(n)===guessN?'primary':''}" data-act="pickGroup" data-arg="${n}">Group ${n}</button>`).join('')}</div></div>`:'';
+  const banner=picker+(baseOffer?`<div class="warn noprint" style="margin-top:0"><b>This laptop has earlier work saved from the main link</b> (${esc(baseOffer.label)}). If it is your group’s work, bring it in. It is <b>added</b> to your group’s work. Nothing anyone typed is replaced.<div class="row" style="margin-top:10px"><button class="btn primary small" data-act="importBase">Yes, bring it in</button><button class="btn small" data-act="skipBase">No, it’s not ours</button></div></div>`:'');
   let ib=''; try{ ib=issuesBox(); }catch(e){}
   m.innerHTML=banner+ib+body+`<div class="pager noprint">${S.step>0?`<button class="btn" data-act="go" data-arg="${S.step-1}">← ${esc(STEPS[S.step-1].t)}</button>`:'<span></span>'}${S.step<STEPS.length-1?`<button class="btn primary" data-act="go" data-arg="${S.step+1}">${esc(STEPS[S.step+1].t)} →</button>`:''}</div>`;
   m.querySelectorAll('select').forEach(s=>s.classList.toggle('empty',s.value===''));
@@ -1459,7 +1471,7 @@ function setIn(o,path,val){ const ks=path.split('.'); for(let i=0;i<ks.length-1;
 function adoptShared(data){ const keep={step:S.step,ui:S.ui}; S=merge(fresh(),clone(data)); S.step=keep.step; S.ui=keep.ui; }
 function setSyncState(st){ syncState=st; const el=document.getElementById('syncPill'); if(!el) return;
   el.className='sync-pill '+st;
-  el.textContent=st==='live'?`● Live · ${peers} laptop${peers===1?'':'s'} on this link`:st==='connecting'?'○ Connecting…':'○ Offline: saving on this laptop, will sync when back';
+  el.textContent=st==='live'?`● Live · ${peers} laptop${peers===1?'':'s'} on this link`:st==='connecting'?'○ Connecting':'○ Offline: saving on this laptop, will sync when back';
 }
 function scheduleSync(){ if(!syncReady) return; clearTimeout(syncT); syncT=setTimeout(pushChanges,300); }
 async function pushChanges(){
@@ -1532,7 +1544,7 @@ setInterval(()=>{ if(syncReady) pushChanges(); },5000);
 render(); startSync();
 /* When a new version is published, open pages reload themselves (work is already saved).
    Never mid-typing: waits until no box is being edited. */
-const BUILD='20261001-100231';
+const BUILD='20261214-120000';
 let updatePending=false;
 function maybeReload(){
   const a=document.activeElement, typing=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT');
