@@ -1432,8 +1432,8 @@ load(); findBaseWork();
      they never replace anything already in the shared copy.
    - After that, only the changed boxes are sent (never the whole thing).
    ============================================================ */
-const SYNC_URL='https://film393-sync-production.up.railway.app';
-const ROOM=GROUP?'film393-fa26-g'+GROUP:'';
+const SYNC_URL=location.origin;   // the page and the sync run from the same server
+const ROOM=GROUP&&!/github\.io$/.test(location.hostname)?'film393-g'+GROUP:'';   // no sync server at the old address
 const CLIENT=Math.random().toString(36).slice(2,10);
 const LOCAL_ONLY=['step','ui','demo'];
 let syncV=-1, synced=null, syncReady=false, syncT=null, syncBusy=false, es=null, syncState='off', peers=0;
@@ -1544,7 +1544,7 @@ setInterval(()=>{ if(syncReady) pushChanges(); },5000);
 render(); startSync();
 /* When a new version is published, open pages reload themselves (work is already saved).
    Never mid-typing: waits until no box is being edited. */
-const BUILD='20261214-120000';
+const BUILD='20261223-120000';
 let updatePending=false;
 function maybeReload(){
   const a=document.activeElement, typing=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT');

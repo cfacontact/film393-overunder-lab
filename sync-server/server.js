@@ -1,19 +1,25 @@
 // FILM 393 Over/Under Test Planner — live sync between laptops.
 // One "room" per group link. Clients send field patches or full replacements;
 // everyone else in the room gets them instantly over Server-Sent Events.
-// No dependencies. State is kept in memory and written to DATA_DIR as JSON.
+// Also serves the planner page itself, so page and sync share one address.
+// No dependencies. State is kept in memory only: members' names are never stored on the server. Each laptop keeps its
+// own full copy and hands it back when it reconnects. (Set DATA_DIR to also save rooms to disk.)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
 const PORT = process.env.PORT || 8080;
-const DATA_DIR = process.env.DATA_DIR || '/data';
-const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://cfacontact.github.io,http://localhost:8399,http://localhost:8400').split(',');
+const DATA_DIR = process.env.DATA_DIR || '';
+const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',');
 const MAX_BODY = 4 * 1024 * 1024;
-const ID_RE = /^[A-Za-z0-9_-]{3,64}$/;
+const ID_RE = /^film393-g[A-Za-z0-9]{1,2}$/;   // one room per group link, nothing else
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) { console.error('data dir', e.message); }
+if (DATA_DIR) try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) { console.error('data dir', e.message); }
+
+const PAGE = {};
+for (const [url, file, type] of [['/', 'index.html', 'text/html; charset=utf-8'], ['/index.html', 'index.html', 'text/html; charset=utf-8'], ['/guide.html', 'guide.html', 'text/html; charset=utf-8'], ['/version.txt', 'version.txt', 'text/plain; charset=utf-8']])
+  PAGE[url] = { type, body: fs.readFileSync(path.join(__dirname, '..', file)) };
 
 const rooms = new Map(); // id -> { v, data, clients:Set<res>, saveT }
 
@@ -21,7 +27,7 @@ function room(id) {
   let r = rooms.get(id);
   if (!r) {
     r = { v: 0, data: null, clients: new Set(), saveT: null };
-    try {
+    if (DATA_DIR) try {
       const raw = JSON.parse(fs.readFileSync(path.join(DATA_DIR, id + '.json'), 'utf8'));
       r.v = raw.v || 0; r.data = raw.data || null;
     } catch (e) { /* new room */ }
@@ -30,6 +36,7 @@ function room(id) {
   return r;
 }
 function persist(id, r) {
+  if (!DATA_DIR) return;
   clearTimeout(r.saveT);
   r.saveT = setTimeout(() => {
     const f = path.join(DATA_DIR, id + '.json');
@@ -95,6 +102,10 @@ http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const parts = u.pathname.split('/').filter(Boolean);
   if (u.pathname === '/health') return json(res, 200, { ok: true, rooms: rooms.size });
+  if ((req.method === 'GET' || req.method === 'HEAD') && PAGE[u.pathname]) {
+    res.writeHead(200, { 'Content-Type': PAGE[u.pathname].type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(req.method === 'HEAD' ? undefined : PAGE[u.pathname].body);
+  }
   if (parts[0] !== 'room' || !ID_RE.test(parts[1] || '')) return json(res, 404, { error: 'not found' });
   const id = parts[1], r = room(id), sub = parts[2];
 
