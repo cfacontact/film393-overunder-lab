@@ -186,6 +186,31 @@ dialog#gloss dd{margin:3px 0 0;color:var(--muted)}
   .quiz-item{grid-template-columns:1fr}
   .top .grp{display:none}
 }
+.cards td.rung{position:sticky;left:0;background:var(--paper);z-index:1}
+.cards tr.isN td.rung{background:var(--accent-soft)}
+.cards th.rung{position:sticky;left:0;z-index:2}
+.cards td.rung.wide{white-space:normal}
+@media screen and (max-width:900px){
+  .top{flex-wrap:wrap;gap:8px 12px;padding:10px 16px}
+  .top .brand{flex:1 1 auto;letter-spacing:.08em}
+  .top .sync-pill{order:3;white-space:normal}
+  .cards{overflow:visible;border:0;background:none}
+  .cards table,.cards tbody{display:block}
+  .cards thead{display:none}
+  .cards tr{display:block;border:1px solid var(--line);border-radius:10px;background:var(--paper);margin:0 0 12px;padding:6px 0;overflow:hidden}
+  .cards tr.isN{border:2px solid var(--accent)}
+  .cards td,.cards tr:last-child td{display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;align-items:center;border-bottom:0;padding:6px 14px;min-width:0!important}
+  .cards td::before{content:attr(data-l);font:600 14px/1.4 var(--sans)}
+  .cards .slate{white-space:normal}
+  .cards td>*{grid-column:2;min-width:0}
+  .cards td.rung{display:block;position:static;font-size:18px;white-space:normal}
+  .cards td.rung::before,.cards td.num::before{content:none}
+  .cards td.num{display:none}
+  .cards td.meter{display:block}
+  .cards td.meter::before{display:block;margin-bottom:2px}
+  .cards .pill{white-space:normal;line-height:1.3;justify-self:start}
+  .cards input[type=text],.cards input[type=number],.cards select{font-size:16px;padding:10px}
+}
 @media print{
   .top,nav.steps,.pager,.noprint,button.btn{display:none!important}
   .wrap{display:block}
@@ -314,8 +339,8 @@ const rk=o=>'r'+Math.round(o*2);
 /* ============================================================
    STATE
    ============================================================ */
-/* ?group=3 in the link gives each group its own label and its own saved work */
-const GROUP=(new URLSearchParams(location.search).get('group')||'').replace(/[^\w-]/g,'').slice(0,20);
+/* ?group=A in the link gives each group its own label and its own saved work */
+const GROUP=(new URLSearchParams(location.search).get('group')||'').replace(/[^\w-]/g,'').slice(0,20).toUpperCase();   // ?group=a and ?group=A are the same group
 const KEY='film393-overunder-lab-v1'+(GROUP?'-g'+GROUP:'');
 function fresh(){
   return {
@@ -333,6 +358,7 @@ function fresh(){
     map:{img:null,markers:[],rung:0,clip:'',floor:''},
     takes:{}, analysis:{}, profileCmp:{},
     rules:[], customRules:'',
+    typed:{},
     ui:{profile:0,adding:false}
   };
 }
@@ -693,22 +719,22 @@ function stepLadder(){
     <p class="hint" style="margin:10px 0 0">Why it works: exposure time = shutter angle ÷ 360 ÷ frames per second. Twice the time is twice the light. Twice the light is 1 stop.</p></div>
   ${talk('<b>Split it up, then swap.</b> One person explains the brighter takes out loud. Another explains the darker takes. Say which settings change and how many stops each change adds.')}
   <p>Your N take (from step 4): <b>${fmtT(p.sN)} · ${p.speed?fmtDen(360*p.F0/b.A0):fmtAng(b.A0)} · ${fmtFps(p.F0)} frames per second · ${[b.D0+' double'+(b.D0===1?'':'s'),p.Gmax?b.G0+' single'+(b.G0===1?'':'s'):''].filter(Boolean).join(' + ')} in the light</b>. <span class="calc-key"></span>Blue boxes are calculated. Type in any box to change it. The math check then re-checks that take. <span class="pill ${good===14?'ok':'neutral'}">${good} of 14 takes check out</span></p>
-  <div class="tbl-wrap"><table>
-    <thead><tr><th>Take</th><th>Lens T-stop</th><th>${shutHead}</th><th>Frame rate (per second)</th><th>Doubles in the light</th>${p.Gmax?'<th>Singles in the light</th>':''}<th>Record for</th><th>Math check</th><th>Prove it with the meter</th></tr></thead>
+  <div class="tbl-wrap cards"><table>
+    <thead><tr><th class="rung">Take</th><th>Lens T-stop</th><th>${shutHead}</th><th>Frame rate (per second)</th><th>Doubles in the light</th>${p.Gmax?'<th>Singles in the light</th>':''}<th>Record for</th><th>Math check</th><th>Prove it with the meter</th></tr></thead>
     <tbody>${rows.map(r=>{
       const k=rk(r.o), e=S.rows[k]||{};
-      if(r.isN) return `<tr class="isN"><td class="rung">N<div class="how">normal exposure</div></td><td class="mono">${fmtT(p.sN)}</td><td class="mono">${p.speed?fmtDen(360*p.F0/b.A0):fmtAng(b.A0)}</td><td class="mono">${fmtFps(p.F0)}</td><td class="mono">${b.D0}</td>${p.Gmax?`<td class="mono">${b.G0}</td>`:''}<td class="mono">${r.rec} sec</td><td><span class="pill ok">your starting settings</span></td><td class="meter">Grey card spot-meters ${fmtT(p.sN)}</td></tr>`;
+      if(r.isN) return `<tr class="isN"><td class="rung">N <span class="pill ok">✓</span><div class="how">normal exposure</div></td><td class="mono" data-l="Lens T-stop">${fmtT(p.sN)}</td><td class="mono" data-l="${p.speed?'Shutter speed 1/':'Shutter angle'}">${p.speed?fmtDen(360*p.F0/b.A0):fmtAng(b.A0)}</td><td class="mono" data-l="Frame rate">${fmtFps(p.F0)}</td><td class="mono" data-l="Doubles">${b.D0}</td>${p.Gmax?`<td class="mono" data-l="Singles">${b.G0}</td>`:''}<td class="mono" data-l="Record for">${r.rec} sec</td><td data-l="Math check"><span class="pill ok">your starting settings</span></td><td class="meter" data-l="Meter">Grey card spot-meters ${fmtT(p.sN)}</td></tr>`;
       const verdict=!r.complete?'<span class="pill neutral">missing a setting</span>':(r.problems.length?`<span class="pill bad">✗ ${esc(r.problems[0])}</span>`:(r.match?`<span class="pill ok">✓ lands on ${fmtO(r.actual)}</span>`:`<span class="pill bad">✗ this lands on ${fmtO(r.actual)}, not ${fmtO(r.o)}</span>`));
       return `<tr class="${r.o%1?'half':''}">
-        <td class="rung">${fmtO(r.o)}<div class="how">${esc(plainO(r.o))}</div><details class="howto"><summary>How to think about it</summary><div>${hint(r.o)}</div></details></td>
-        <td style="min-width:200px"><select class="sm" data-bind="rows.${k}.s" data-r="1" aria-label="Lens T-stop for ${fmtO(r.o)}">${irisOpts.map(([v,l])=>`<option value="${v}" ${Math.abs(Number(v)-r.s)<EPS?'selected':''}>${esc(l)}</option>`).join('')}</select>${r.irisMoved?'<div><span class="pill warn">⚠︎ lens moved: put it back at N</span></div>':''}</td>
-        <td style="min-width:92px">${cell(k,p.speed?'den':'angle',r.angle?(p.speed?Math.round(360*r.F/r.angle*10)/10:Math.round(r.angle*100)/100):'','Shutter for '+fmtO(r.o))}</td>
-        <td style="min-width:80px">${cell(k,'F',fmtFps(r.F),'Frame rate for '+fmtO(r.o))}</td>
-        <td style="min-width:70px">${cell(k,'D',r.D??'','Doubles for '+fmtO(r.o))}</td>
-        ${p.Gmax?`<td style="min-width:70px">${cell(k,'G',r.G??'','Singles for '+fmtO(r.o))}</td>`:''}
-        <td class="mono">${r.rec} sec</td>
-        <td>${verdict}${r.complete&&r.match&&!r.problems.length?`<div class="how">${esc(r.how)}</div>`:''}</td>
-        <td class="meter">${r.complete?`${r.scrimChange?`After the scrim change, the grey card (meter on N settings) should spot-meter <b>${fmtT(r.incident)}</b>.<br>`:''}Meter set to ${fmtFps(r.F)} frames/sec and ${p.speed?fmtDen(r.den):fmtAng(r.angle)} → reads <b>${fmtT(r.meterRec)}</b>. Lens is at ${esc(irisLabel(r.s,p.sN))}.`:'<span class="muted">—</span>'}</td>
+        <td class="rung">${fmtO(r.o)} ${!r.complete?'<span class="pill neutral">?</span>':(r.match&&!r.problems.length?'<span class="pill ok">✓</span>':'<span class="pill bad">✗</span>')}<div class="how">${esc(plainO(r.o))}</div><details class="howto"><summary>How to think about it</summary><div>${hint(r.o)}</div></details></td>
+        <td style="min-width:200px" data-l="Lens T-stop"><select class="sm" data-bind="rows.${k}.s" data-r="1" aria-label="Lens T-stop for ${fmtO(r.o)}">${irisOpts.map(([v,l])=>`<option value="${v}" ${Math.abs(Number(v)-r.s)<EPS?'selected':''}>${esc(l)}</option>`).join('')}</select>${r.irisMoved?'<div><span class="pill warn">⚠︎ lens moved: put it back at N</span></div>':''}</td>
+        <td style="min-width:92px" data-l="${p.speed?'Shutter speed 1/':'Shutter angle'}">${cell(k,p.speed?'den':'angle',r.angle?(p.speed?Math.round(360*r.F/r.angle*10)/10:Math.round(r.angle*100)/100):'','Shutter for '+fmtO(r.o))}</td>
+        <td style="min-width:80px" data-l="Frame rate">${cell(k,'F',fmtFps(r.F),'Frame rate for '+fmtO(r.o))}</td>
+        <td style="min-width:70px" data-l="Doubles">${cell(k,'D',r.D??'','Doubles for '+fmtO(r.o))}</td>
+        ${p.Gmax?`<td style="min-width:70px" data-l="Singles">${cell(k,'G',r.G??'','Singles for '+fmtO(r.o))}</td>`:''}
+        <td class="mono" data-l="Record for">${r.rec} sec</td>
+        <td data-l="Math check">${verdict}${r.complete&&r.match&&!r.problems.length?`<div class="how">${esc(r.how)}</div>`:''}</td>
+        <td class="meter" data-l="Meter">${r.complete?`${r.scrimChange?`After the scrim change, the grey card (meter on N settings) should spot-meter <b>${fmtT(r.incident)}</b>.<br>`:''}Meter set to ${fmtFps(r.F)} frames/sec and ${p.speed?fmtDen(r.den):fmtAng(r.angle)} → reads <b>${fmtT(r.meterRec)}</b>. Lens is at ${esc(irisLabel(r.s,p.sN))}.`:'<span class="muted">—</span>'}</td>
       </tr>`;}).join('')}</tbody></table></div>
   <div class="row noprint"><button class="btn small ghost" data-act="clearLadder">Undo my changes: go back to the calculated ladder</button></div>
   <p class="hint">A meter number below T1 (like “T0.7”) is past the end of the meter’s scale. The meter shows it as “under”, meaning very dark. That is normal for the darkest takes.</p>
@@ -863,7 +889,7 @@ function stepGroup(){
    <p style="margin:0 0 10px"><span class="fill-key"></span><b>Yellow boxes are waiting for you.</b> They turn white once filled in. <span class="calc-key"></span><b>Blue boxes are calculated for you.</b> Type in one to change it.</p>
    <p class="hint" style="margin:0">Every step starts with a <b>“What are we doing now?”</b> box. Words you don’t know are in <b>Words on this page</b> at the bottom, or the <b>Word list</b> button at the top. Your group’s link is <b>shared live</b>. Open it on any laptop or phone and you all see the same work.</p></div>
    <h2>Group members</h2>
-   <div class="grid3">${field('Group name',inp('group.name',{ph:'Example: Group 3',r:true}))}${field('Class section',inp('group.section',{ph:'FILM 393-01'}))}${field('Test date',inp('group.date',{ph:'Day and date of the test'}))}</div>
+   <div class="grid3">${field('Group name',inp('group.name',{ph:'Example: Group A',r:true}))}${field('Class section',inp('group.section',{ph:'FILM 393-01'}))}${field('Test date',inp('group.date',{ph:'Day and date of the test'}))}</div>
    <h3>Members and their jobs</h3>
    <div class="roles">${m.map((x,i)=>`<div class="role-row">${inp(`group.members.${i}.name`,{ph:'Name'})}${sel(`group.members.${i}.role`,[['','Pick a job…'],...ROLES.map(r=>[r,r]),...((COMBOS[n]||[]).filter(c=>c.includes('+')).map(c=>[c,'Two jobs: '+c]))],{r:false})}<button class="btn small ghost" data-act="rmMember" data-arg="${i}" aria-label="Remove member">✕</button></div>`).join('')}</div>
    <div class="row" style="margin-top:10px">${n<5?'<button class="btn small" data-act="addMember">+ Add member</button>':''}<span class="hint">Groups of 3 to 5 people.</span></div>
@@ -1001,7 +1027,7 @@ function stepMap(){
     <button class="btn ghost" data-act="addMarker">+ Add a reading without a photo</button>
     ${M.img?'<button class="btn small ghost" data-act="rmImg">Remove photo</button>':''}
   </div>
-  <p class="hint">Use a still from the monitor, or a phone photo taken next to the camera. It stays on this computer only.</p>
+  <p class="hint">Use a still from the monitor, or a phone photo taken next to the camera. Everyone on your group’s link can see it.</p>
   <span class="label" style="margin-top:14px">Show the frame as it looks in take</span>
   <div class="rungbar">${RUNGS.map(o=>`<button class="${Math.abs(o-rung)<EPS?'on':''}" data-act="mapRung" data-arg="${o}">${fmtO(o)}</button>`).join('')}</div>
   <p class="hint">Showing <b>${fmtO(rung)}</b>: ${esc(plainO(rung))}.</p>
@@ -1050,20 +1076,20 @@ function stepShoot(){
   <div class="card soft"><span class="label">Write down before rolling</span><p style="margin:0" class="mono">N ${fmtT(p.sN)} · Exposure Index ${esc(S.cam.ei)} · distance ${esc(S.setup.dist||'—')} · light ${esc(S.setup.fixture||'—')} · profile ${esc(profiles()[curProf()])}</p><p class="hint" style="margin:6px 0 0">From step 4. Fill in any blanks there.</p></div>
   <h2>Take log <span class="pill ${done===RUNGS.length?'ok':'neutral'}">${done} of ${RUNGS.length} recorded</span></h2>
   <p class="hint">Settings come from your ladder. When scrims change, spot-meter the grey card with the meter on the N settings. Type the real reading. The page shows where that take really landed.</p>
-  <div class="tbl-wrap"><table>
-   <thead><tr><th>Take #</th><th>Take · what to write on the slate</th><th>Record for</th><th>Recorded?</th><th>Grey card spot reading after scrim change</th><th>What the waveform showed</th><th>Verdict</th></tr></thead>
+  <div class="tbl-wrap cards"><table>
+   <thead><tr><th>Take #</th><th class="rung">Take · what to write on the slate</th><th>Record for</th><th>Recorded?</th><th>Grey card spot reading after scrim change</th><th>What the waveform showed</th><th>Verdict</th></tr></thead>
    <tbody>${rows.map((r,i)=>{
      const k=rk(r.o), path=`takes.${pi}.${k}`, t=T[k]||{};
      const inc=parseReading(t.inc); let trueOff='';
      if(inc!=null){ const tr=log2(r.t/L.t0)+(inc-p.sN)+(p.sN-r.s); trueOff=`<div class="how">really landed at <b>${fmtO(tr)}</b>${Math.abs(tr-r.o)>0.15?' ⚠︎ off from the plan':''}</div>`; }
      return `<tr class="${Math.abs(r.o)<EPS?'isN':''}">
-       <td class="mono">${i+1}</td>
-       <td><div class="rung mono">${fmtO(r.o)}</div><div class="slate how">${esc(r.slate)}</div></td>
-       <td class="mono">${r.rec} sec</td>
-       <td><input type="checkbox" style="width:22px;height:22px;accent-color:var(--ok)" data-bind="${path}.shot" data-r="1" ${t.shot?'checked':''} aria-label="Recorded ${fmtO(r.o)}"></td>
-       <td style="min-width:110px">${r.scrimChange?`<input class="sm" type="text" data-bind="${path}.inc" data-r="1" value="${esc(t.inc||'')}" placeholder="expect ${esc(fmtT(r.incident).slice(1))}">${trueOff}`:'<span class="muted">no scrim change</span>'}</td>
-       <td style="min-width:180px"><input class="sm" type="text" data-bind="${path}.notes" value="${esc(t.notes||'')}" placeholder="Example: skin at 70 IRE, card flat at top"></td>
-       <td style="min-width:130px">${sel(`${path}.verdict`,[['',' '],['ok','✓ still good'],['mid','~ borderline'],['bad','✗ broken']],{cls:'sm',r:false})}</td></tr>`;}).join('')}</tbody></table></div>
+       <td class="mono num">${i+1}</td>
+       <td class="rung wide"><div class="rung mono">${fmtO(r.o)}</div><div class="slate how">${esc(r.slate)}</div></td>
+       <td class="mono" data-l="Record for">${r.rec} sec</td>
+       <td data-l="Recorded?"><input type="checkbox" style="width:22px;height:22px;accent-color:var(--ok)" data-bind="${path}.shot" data-r="1" ${t.shot?'checked':''} aria-label="Recorded ${fmtO(r.o)}"></td>
+       <td style="min-width:110px" data-l="Grey card after scrim change">${r.scrimChange?`<input class="sm" type="text" data-bind="${path}.inc" data-r="1" value="${esc(t.inc||'')}" placeholder="expect ${esc(fmtT(r.incident).slice(1))}">${trueOff}`:'<span class="muted">no scrim change</span>'}</td>
+       <td style="min-width:180px" data-l="Waveform"><input class="sm" type="text" data-bind="${path}.notes" value="${esc(t.notes||'')}" placeholder="Example: skin at 70 IRE, card flat at top"></td>
+       <td style="min-width:130px" data-l="Verdict">${sel(`${path}.verdict`,[['',' '],['ok','✓ still good'],['mid','~ borderline'],['bad','✗ broken']],{cls:'sm',r:false})}</td></tr>`;}).join('')}</tbody></table></div>
   ${why('How to slate',`<ol style="margin:0;padding-left:22px"><li>Write the take’s distance from N (N+3, N−1½…) big enough to read in a small thumbnail.</li><li>Add the T-stop, shutter, frame rate and scrims.</li><li>Copy the small grey line under each take above. “fps” means frames per second.</li></ol>`)}
   ${words(['slate','rung','fps','scrim','spot','waveform','ire','nd','ei'])}`;
 }
@@ -1101,7 +1127,7 @@ function stepOneLight(){
     ${field('First bright area clips at',sel(base+'.firstClip',rungOpts(1)))}
     ${field('Shadow detail is lost at',sel(base+'.shadowLost',rungOpts(-1)))}
     ${field('Usable stops',inp(base+'.usable',{type:'number',ph:c1!=null&&l1!=null?String(c1+l1):'Example: 6'}),c1!=null&&l1!=null?`From your answers: about <b>${fmtStops(c1+l1,false)}</b> stops between clip and lost shadows.`:'The stops between where highlights clip and where shadow detail is lost.')}
-    ${field('My rating (Exposure Index)',inp(base+'.myEI',{type:'number',ph:String(S.cam.ei||800)}),'The Exposure Index you would use for this profile now. Step 10 helps you decide.')}
+    ${field('Our group’s rating (Exposure Index)',inp(base+'.myEI',{type:'number',ph:String(S.cam.ei||800)}),'One number for the whole group. Step 10 helps you decide.')}
   </div></div>
   ${words(['onelight','grade','clip','noise','waveform','N','ei'])}`;
 }
@@ -1186,7 +1212,7 @@ function stepRules(){
   `<div class="card soft"><span class="label">Suggested from your results</span>
    ${suggestRules().map((r,i)=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(r)}</span><button class="btn small noprint" data-act="useRule" data-arg="${i}">Use this</button></div>`).join('')||'<p class="muted" style="margin:0">Finish steps 8–10 to see suggestions.</p>'}
   </div>
-  <h2>My on-set rules</h2>
+  <h2>Our on-set rules</h2>
   <p class="hint">Patterns that work: “Never place skin above N+__.” · “Below N−__, add light instead of raising the Exposure Index.” · “Use profile __ for day exteriors.” Rules get flagged if they have no number, or use describing words like “too bright”.</p>
   ${rules.map((r,i)=>{const hasNum=/N\s*[+−-]|\d/.test(r||'');const vague=VAGUE.test(r||'');
     return `<div style="margin:10px 0"><div class="row" style="flex-wrap:nowrap"><span class="mono muted">${String(i+1).padStart(2,'0')}</span>${inp('rules.'+i,{r:true})}<button class="btn small ghost" data-act="rmRule" data-arg="${i}" aria-label="Delete rule">✕</button></div>
@@ -1224,10 +1250,10 @@ function stepPacket(){
     if(mk.length) html+=`<p class="hint">Frame map: ${mk.map(m=>`${esc(m.label)} ${fmtT(m.s)} (${fmtO(m.s-p.sN)})`).join(' · ')}</p>`;
   }
   html+=`<h2 class="pagebreak">D2 · Review 1: one light</h2>`+ps.map((p,i)=>{const A=S.analysis['p'+i]||{};
-    return `<div class="card"><span class="label">${esc(p)}</span><p style="margin:0">Skin loses detail at <b>${f(A.skin)}</b> · fabrics stop at <b>${f(A.fabric)}</b> · last acceptable bright take <b>${f(A.hi)}</b> · shadows crush at <b>${f(A.crush)}</b> · most flattering dark take <b>${f(A.flatter)}</b> · skin smoothest at <b>${f(A.smooth)}</b></p><p style="margin:8px 0 0">Clip point log: first clip at <b>${f(A.firstClip)}</b> · shadow detail lost at <b>${f(A.shadowLost)}</b> · usable stops <b>${esc(A.usable||'—')}</b> · my rating <b>${esc(A.myEI||'—')}</b></p>${A.notes?`<p style="margin:8px 0 0">${esc(A.notes)}</p>`:''}</div>`;}).join('');
+    return `<div class="card"><span class="label">${esc(p)}</span><p style="margin:0">Skin loses detail at <b>${f(A.skin)}</b> · fabrics stop at <b>${f(A.fabric)}</b> · last acceptable bright take <b>${f(A.hi)}</b> · shadows crush at <b>${f(A.crush)}</b> · most flattering dark take <b>${f(A.flatter)}</b> · skin smoothest at <b>${f(A.smooth)}</b></p><p style="margin:8px 0 0">Clip point log: first clip at <b>${f(A.firstClip)}</b> · shadow detail lost at <b>${f(A.shadowLost)}</b> · usable stops <b>${esc(A.usable||'—')}</b> · our group’s rating <b>${esc(A.myEI||'—')}</b></p>${A.notes?`<p style="margin:8px 0 0">${esc(A.notes)}</p>`:''}</div>`;}).join('');
   html+=`<h2>D3 · Review 2: best light and latitude</h2>`+ps.map((p,i)=>{const A=S.analysis['p'+i]||{};const cmp=S.profileCmp['p'+i]||{};
     return `<div class="card"><span class="label">${esc(p)}</span><p style="margin:0"><b>Assigned latitude ${A.overRec&&A.underRec?`+${fmtStops(A.overRec==='none'?5:Number(A.overRec),false)} / −${fmtStops(A.underRec==='none'?5:Math.abs(Number(A.underRec)),false)}`:'—'}</b> · colors go wrong at ${f(A.colorFalse)} · noise or banding at ${f(A.noise)} · best shadows ${f(A.bestShadow)} · smoothest highlights ${f(A.bestHi)} · best skin ${f(A.bestSkin)}</p>${cmp.roll||cmp.sat?`<p style="margin:8px 0 0">Bright areas: ${esc(cmp.roll||'—')} · Shadows: ${esc(cmp.sat||'—')}</p>`:''}${cmp.verdict?`<p style="margin:8px 0 0"><b>Verdict:</b> ${esc(cmp.verdict)}</p>`:''}</div>`;}).join('');
-  html+=`<h2>D4 · My on-set rules</h2><div class="card key"><ol style="margin:0;padding-left:22px">${(S.rules||[]).filter(Boolean).map(r=>`<li style="margin:6px 0">${esc(r)}</li>`).join('')||'<li class="muted">No rules yet.</li>'}</ol></div>`;
+  html+=`<h2>D4 · Our on-set rules</h2><div class="card key"><ol style="margin:0;padding-left:22px">${(S.rules||[]).filter(Boolean).map(r=>`<li style="margin:6px 0">${esc(r)}</li>`).join('')||'<li class="muted">No rules yet.</li>'}</ol></div>`;
   html+=`<h2 class="pagebreak">Take logs</h2>`+ps.map((p,i)=>{const T=S.takes['p'+i]||{};return `<h3>${esc(p)}</h3><div class="tbl-wrap"><table><thead><tr><th>Take</th><th>Recorded</th><th>Notes</th><th>Verdict</th></tr></thead><tbody>${RUNGS.map(o=>{const t=T[rk(o)]||{};return `<tr><td class="rung">${fmtO(o)}</td><td>${t.shot?'✓':''}</td><td>${esc(t.notes||'')}${t.inc?` <span class="muted">(grey card read ${esc(t.inc)})</span>`:''}</td><td>${({ok:'✓ still good',mid:'~ borderline',bad:'✗ broken'})[t.verdict]||''}</td></tr>`;}).join('')}</tbody></table></div>`;}).join('');
   return html;
 }
@@ -1295,8 +1321,8 @@ function render(focusMain){
   document.getElementById('grpLabel').textContent=g;
   const m=document.getElementById('main');
   let body; try{ body=STEPS[S.step].f(); }catch(e){ console.error(e); body=`<div class="bad">Something went wrong on this step: ${esc(e.message)}</div>`; }
-  const guessN=(String(S.group.name||'').match(/\d+/)||[])[0];
-  const picker=!GROUP?`<div class="warn noprint" style="margin-top:0;border-left-color:var(--blue);background:var(--blue-soft)"><b>Pick your group number.</b> Your work is then shared live with your group on every laptop. Everything you did on this laptop comes with you.<div class="row" style="margin-top:10px">${[1,2,3,4,5,6,7,8].map(n=>`<button class="btn small ${String(n)===guessN?'primary':''}" data-act="pickGroup" data-arg="${n}">Group ${n}</button>`).join('')}</div></div>`:'';
+  const guessN=(String(S.group.name||'').match(/\b[A-D]$/i)||[''])[0].toUpperCase();
+  const picker=!GROUP?`<div class="warn noprint" style="margin-top:0;border-left-color:var(--blue);background:var(--blue-soft)"><b>Pick your group.</b> Your work is then shared live with your group on every laptop. Everything you did on this laptop comes with you.<div class="row" style="margin-top:10px">${['A','B','C','D'].map(n=>`<button class="btn small ${String(n)===guessN?'primary':''}" data-act="pickGroup" data-arg="${n}">Group ${n}</button>`).join('')}</div></div>`:'';
   const banner=picker+(baseOffer?`<div class="warn noprint" style="margin-top:0"><b>This laptop has earlier work saved from the main link</b> (${esc(baseOffer.label)}). If it is your group’s work, bring it in. It is <b>added</b> to your group’s work. Nothing anyone typed is replaced.<div class="row" style="margin-top:10px"><button class="btn primary small" data-act="importBase">Yes, bring it in</button><button class="btn small" data-act="skipBase">No, it’s not ours</button></div></div>`:'');
   let ib=''; try{ ib=issuesBox(); }catch(e){}
   m.innerHTML=banner+ib+body+`<div class="pager noprint">${S.step>0?`<button class="btn" data-act="go" data-arg="${S.step-1}">← ${esc(STEPS[S.step-1].t)}</button>`:'<span></span>'}${S.step<STEPS.length-1?`<button class="btn primary" data-act="go" data-arg="${S.step+1}">${esc(STEPS[S.step+1].t)} →</button>`:''}</div>`;
@@ -1320,11 +1346,11 @@ function softRender(){
 }
 function scheduleRender(){ if(ptrDown){pending=true;} else setTimeout(softRender,0); }
 /* Live recalculation: redraw shortly after typing stops, keeping the cursor where it was. */
-let liveT=null;
+let liveT=null, redrawing=false;   // redrawing: the browser fires "change" when a redraw replaces a box being typed in; that must not start a second redraw
 function liveRender(key){
   const a=document.activeElement; if(!a||a.dataset.bind!==key) return;
   let s0=null,s1=null; try{ s0=a.selectionStart; s1=a.selectionEnd; }catch(e){}
-  const y=window.scrollY; render(); window.scrollTo(0,y);
+  const y=window.scrollY; redrawing=true; try{ render(); }finally{ redrawing=false; } window.scrollTo(0,y);
   const el=document.querySelector(`[data-bind="${CSS.escape(key)}"]`); if(!el) return;
   el.focus({preventScroll:true});
   try{
@@ -1336,17 +1362,18 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.tagName==='SELECT') el.classList.toggle('empty',el.value==='');
   if(el.dataset.bind){
-    setP(el.dataset.bind,readVal(el)); save();
-    if(el.dataset.r&&(el.type==='text'||el.type==='number')&&!e.isComposing){ clearTimeout(liveT); const k=el.dataset.bind; liveT=setTimeout(()=>liveRender(k),450); }
+    setP(el.dataset.bind,readVal(el)); markTyped(el.dataset.bind); save();
+    if(el.dataset.r&&(el.type==='text'||el.type==='number')&&!e.isComposing){ clearTimeout(liveT); if(el.type==='number'&&(e.data==='.'||e.data===',')) return;   // wait for the digits after the point
+      const k=el.dataset.bind; liveT=setTimeout(()=>liveRender(k),450); }
   }
 });
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.dataset.bind){
-    setP(el.dataset.bind,readVal(el));
+    setP(el.dataset.bind,readVal(el)); if(!redrawing) markTyped(el.dataset.bind);
     if(el.dataset.bind==='N'){ S.N=el.value===''?null:Number(el.value); S.edits={}; }
     if(el.dataset.bind.startsWith('cam.')||el.dataset.bind.startsWith('base.')) S.edits={};
-    save(); if(el.dataset.r||el.tagName==='SELECT'||el.type==='checkbox') scheduleRender();
+    save(); if(!redrawing&&(el.dataset.r||el.tagName==='SELECT'||el.type==='checkbox')) scheduleRender();
   }else if(el.dataset.edit){
     const [k,f]=el.dataset.edit.split('.');
     S.edits[k]=S.edits[k]||{}; S.edits[k][f]=el.value;
@@ -1362,7 +1389,7 @@ const ACTS={
   clearLadder:()=>{if(confirm('Undo every change you typed, and go back to the calculated ladder?')){S.rows={};save();render();}},
   resetStart:()=>{S.start={};save();render();},
   importBase:async()=>{
-    if(!baseOffer) return; const d={}; for(const k in baseOffer.data) if(!LOCAL_ONLY.includes(k)) d[k]=baseOffer.data[k];
+    if(!baseOffer) return; const d={}; for(const k in baseOffer.data) if(!LOCAL_ONLY.includes(k)) d[k]=clone(baseOffer.data[k]); dropPrefilled(d);
     try{
       if(syncReady){
         const r=await fetch(`${SYNC_URL}/room/${ROOM}/join`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:d,client:CLIENT})});
@@ -1425,7 +1452,7 @@ document.getElementById('fileImg').addEventListener('change',e=>{
 });
 load(); findBaseWork();
 /* ============================================================
-   LIVE SYNC BETWEEN LAPTOPS (per group link, e.g. ?group=3)
+   LIVE SYNC BETWEEN LAPTOPS (per group link, e.g. ?group=A)
    Safety rules, because groups were already working before sync existed:
    - Before the first sync, this laptop's work is copied to a separate backup key.
    - The first laptop to connect seeds the group; later laptops only FILL EMPTY boxes,
@@ -1438,7 +1465,18 @@ const CLIENT=Math.random().toString(36).slice(2,10);
 const LOCAL_ONLY=['step','ui','demo'];
 let syncV=-1, synced=null, syncReady=false, syncT=null, syncBusy=false, es=null, syncState='off', peers=0;
 const clone=o=>JSON.parse(JSON.stringify(o));
-function shareable(){ const o={}; for(const k in S) if(!LOCAL_ONLY.includes(k)) o[k]=S[k]; return clone(o); }
+/* Camera boxes start with common numbers already in them (4 doubles, 60 fps…). Those are only suggestions, so a device
+   never shares one unless someone typed it. Otherwise a blank phone that opens the link first would reset the group. */
+const PREFILLED=['cam','base'];
+function markTyped(path){ const [sec,k]=path.split('.'); if(PREFILLED.includes(sec)&&k){ S.typed=S.typed||{}; (S.typed[sec]=S.typed[sec]||{})[k]=1; } }
+function dropPrefilled(o){
+  const f=fresh();
+  for(const sec of PREFILLED) for(const k in (o[sec]||{}))
+    if(!isEmptyV(f[sec][k])&&o[sec][k]===f[sec][k]&&!((o.typed||{})[sec]||{})[k]) delete o[sec][k];
+  return o;
+}
+function shareable(){ const o={}; for(const k in S) if(!LOCAL_ONLY.includes(k)) o[k]=S[k]; return dropPrefilled(clone(o)); }
+const unsent=()=>diffOps(dropPrefilled(clone(synced)),shareable(),'',[]).filter(o=>o.p);
 function isEmptyV(v){ return v==null||v===''||(Array.isArray(v)&&v.length===0)||(typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===0); }
 function isObj(v){ return v&&typeof v==='object'&&!Array.isArray(v); }
 /* shared copy wins; this laptop only fills boxes the shared copy leaves empty */
@@ -1471,18 +1509,18 @@ function setIn(o,path,val){ const ks=path.split('.'); for(let i=0;i<ks.length-1;
 function adoptShared(data){ const keep={step:S.step,ui:S.ui}; S=merge(fresh(),clone(data)); S.step=keep.step; S.ui=keep.ui; }
 function setSyncState(st){ syncState=st; const el=document.getElementById('syncPill'); if(!el) return;
   el.className='sync-pill '+st;
-  el.textContent=st==='live'?`● Live · ${peers} laptop${peers===1?'':'s'} on this link`:st==='connecting'?'○ Connecting':'○ Offline: saving on this laptop, will sync when back';
+  el.textContent=st==='live'?`● Live · ${peers} device${peers===1?'':'s'} on this link`:st==='connecting'?'○ Connecting':'○ Offline: saving on this laptop, will sync when back';
 }
 function scheduleSync(){ if(!syncReady) return; clearTimeout(syncT); syncT=setTimeout(pushChanges,300); }
 async function pushChanges(){
   if(!syncReady||syncBusy) return;
-  const now=shareable(); const ops=diffOps(synced,now,'',[]).filter(o=>o.p);
+  const ops=unsent();
   if(!ops.length) return;
   syncBusy=true;
   try{ const r=await fetch(`${SYNC_URL}/room/${ROOM}/patch`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ops,client:CLIENT})});
     if(r.ok){ for(const o of ops) setIn(synced,o.p,clone(o.v)); try{ const j=await r.json(); if(j.v>syncV) syncV=j.v; }catch(e){} } }
   catch(e){ setSyncState('offline'); }
-  finally{ syncBusy=false; if(diffOps(synced,shareable(),'',[]).filter(o=>o.p).length) scheduleSync(); }
+  finally{ syncBusy=false; if(unsent().length) scheduleSync(); }
 }
 let remoteT=null;
 function remoteRender(){ clearTimeout(remoteT); remoteT=setTimeout(()=>{
@@ -1491,9 +1529,11 @@ function remoteRender(){ clearTimeout(remoteT); remoteT=setTimeout(()=>{
 },150); }
 function applyRemote(ops){
   const a=document.activeElement, focusKey=a&&a.dataset&&a.dataset.bind;
+  const get=(o,p)=>p.split('.').reduce((x,k)=>x==null?undefined:x[k],o);
   for(const o of ops){
+    const typing=focusKey===o.p&&JSON.stringify(get(S,o.p)??'')!==JSON.stringify(get(synced,o.p)??'');
     setIn(synced,o.p,clone(o.v));
-    if(focusKey&&(o.p===focusKey)) continue;   // don't yank a box out from under someone typing
+    if(typing) continue;   // someone is typing in this box right here: keep their words
     setIn(S,o.p,clone(o.v));
   }
   try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){}
@@ -1503,7 +1543,7 @@ function applyRemote(ops){
    then hand the server this laptop's whole copy. The SERVER combines it into the shared copy
    (fills empty boxes, combines lists, never replaces existing work) and returns the result. */
 async function joinRoom(){
-  if(synced){ const ops=diffOps(synced,shareable(),'',[]).filter(o=>o.p);
+  if(synced){ const ops=unsent();
     if(ops.length){ const r=await fetch(`${SYNC_URL}/room/${ROOM}/patch`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ops,client:CLIENT})}); if(!r.ok) throw new Error('patch'); } }
   const r=await fetch(`${SYNC_URL}/room/${ROOM}/join`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:shareable(),client:CLIENT})});
   if(!r.ok) throw new Error('join');
@@ -1532,7 +1572,7 @@ function openEvents(){
     else if(m.type==='patch'&&m.client!==CLIENT){ applyRemote(m.ops||[]); if(m.v>syncV) syncV=m.v; }
     else if(m.type==='patch'){ if(m.v>syncV) syncV=m.v; }
     else if(m.type==='replace'&&m.client!==CLIENT){
-      const pend=synced?diffOps(synced,shareable(),'',[]).filter(o=>o.p):[];   // my edits not sent yet
+      const pend=synced?unsent():[];   // my edits not sent yet
       syncV=m.v; synced=clone(m.data||{}); adoptShared(m.data||{}); for(const o of pend) setIn(S,o.p,clone(o.v));
       try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){}
       remoteRender(); scheduleSync();
@@ -1544,7 +1584,7 @@ setInterval(()=>{ if(syncReady) pushChanges(); },5000);
 render(); startSync();
 /* When a new version is published, open pages reload themselves (work is already saved).
    Never mid-typing: waits until no box is being edited. */
-const BUILD='20261223-120000';
+const BUILD='20261228-163000';
 let updatePending=false;
 function maybeReload(){
   const a=document.activeElement, typing=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT');
