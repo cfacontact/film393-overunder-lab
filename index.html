@@ -887,7 +887,7 @@ function stepGroup(){
    </ol>
    <div class="row noprint" style="margin:0 0 12px"><a class="hint" href="guide.html#students" target="_blank" rel="noopener">How to use this page ↗</a></div>
    <p style="margin:0 0 10px"><span class="fill-key"></span><b>Yellow boxes are waiting for you.</b> They turn white once filled in. <span class="calc-key"></span><b>Blue boxes are calculated for you.</b> Type in one to change it.</p>
-   <p class="hint" style="margin:0">Every step starts with a <b>“What are we doing now?”</b> box. Words you don’t know are in <b>Words on this page</b> at the bottom, or the <b>Word list</b> button at the top. Your group’s link is <b>shared live</b>. Open it on any laptop or phone and you all see the same work.</p></div>
+   <p class="hint" style="margin:0">Every step starts with a <b>“What are we doing now?”</b> box. Words you don’t know are in <b>Words on this page</b> at the bottom, or the <b>Word list</b> button at the top. <b>One laptop keeps your group’s log.</b> Do all the typing there. Everyone else can open the link to follow along live.</p></div>
    <h2>Group members</h2>
    <div class="grid3">${field('Group name',inp('group.name',{ph:'Example: Group A',r:true}))}${field('Class section',inp('group.section',{ph:'FILM 393-01'}))}${field('Test date',inp('group.date',{ph:'Day and date of the test'}))}</div>
    <h3>Members and their jobs</h3>
@@ -1322,7 +1322,7 @@ function render(focusMain){
   const m=document.getElementById('main');
   let body; try{ body=STEPS[S.step].f(); }catch(e){ console.error(e); body=`<div class="bad">Something went wrong on this step: ${esc(e.message)}</div>`; }
   const guessN=(String(S.group.name||'').match(/\b[A-D]$/i)||[''])[0].toUpperCase();
-  const picker=!GROUP?`<div class="warn noprint" style="margin-top:0;border-left-color:var(--blue);background:var(--blue-soft)"><b>Pick your group.</b> Your work is then shared live with your group on every laptop. Everything you did on this laptop comes with you.<div class="row" style="margin-top:10px">${['A','B','C','D'].map(n=>`<button class="btn small ${String(n)===guessN?'primary':''}" data-act="pickGroup" data-arg="${n}">Group ${n}</button>`).join('')}</div></div>`:'';
+  const picker=!GROUP?`<div class="warn noprint" style="margin-top:0;border-left-color:var(--blue);background:var(--blue-soft)"><b>Pick your group.</b> Everything you did on this laptop comes with you.<div class="row" style="margin-top:10px">${['A','B','C','D'].map(n=>`<button class="btn small ${String(n)===guessN?'primary':''}" data-act="pickGroup" data-arg="${n}">Group ${n}</button>`).join('')}</div></div>`:'';
   const banner=picker+(baseOffer?`<div class="warn noprint" style="margin-top:0"><b>This laptop has earlier work saved from the main link</b> (${esc(baseOffer.label)}). If it is your group’s work, bring it in. It is <b>added</b> to your group’s work. Nothing anyone typed is replaced.<div class="row" style="margin-top:10px"><button class="btn primary small" data-act="importBase">Yes, bring it in</button><button class="btn small" data-act="skipBase">No, it’s not ours</button></div></div>`:'');
   let ib=''; try{ ib=issuesBox(); }catch(e){}
   m.innerHTML=banner+ib+body+`<div class="pager noprint">${S.step>0?`<button class="btn" data-act="go" data-arg="${S.step-1}">← ${esc(STEPS[S.step-1].t)}</button>`:'<span></span>'}${S.step<STEPS.length-1?`<button class="btn primary" data-act="go" data-arg="${S.step+1}">${esc(STEPS[S.step+1].t)} →</button>`:''}</div>`;
@@ -1584,7 +1584,7 @@ setInterval(()=>{ if(syncReady) pushChanges(); },5000);
 render(); startSync();
 /* When a new version is published, open pages reload themselves (work is already saved).
    Never mid-typing: waits until no box is being edited. */
-const BUILD='20261228-163000';
+const BUILD='20261228-170000';
 let updatePending=false;
 function maybeReload(){
   const a=document.activeElement, typing=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT');
