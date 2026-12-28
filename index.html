@@ -920,7 +920,7 @@ function stepExperiment(){
   `<div class="card soft"><span class="label">Why we test</span><p style="margin:0">The spec sheet gives the camera’s <b>dynamic range</b>, measured on a test chart. You shoot faces, fabric and lamps, through <em>your</em> lens, into <em>your</em> color grade. This test measures your <b>latitude</b>: how many stops over and under N you can shoot and still fix in the grade.</p></div>
   <div class="grid3">
     <div class="card soft"><span class="label">Controlled · locked</span>White balance, lens focal length, the lens at N, the lights’ positions, the stand-in, Exposure Index, recording profile. If you aren’t testing it, it doesn’t move.</div>
-    <div class="card key"><span class="label">Independent · the one thing we change</span>How far each take is from N. You step from <b>N+5</b> (5 stops brighter) to <b>N−5</b> (5 stops darker).</div>
+    <div class="card key"><span class="label">Independent · the one thing we change</span>How far each take is from N. The takes run from <b>N+5</b> (5 stops brighter) to <b>N−5</b> (5 stops darker).</div>
     <div class="card soft"><span class="label">Dependent · what we watch</span>Skin detail, fabric texture, where bright areas <b>clip</b> (turn to flat white), noise in the shadows, and true color.</div>
   </div>
   <h2>Quick check: sort these</h2>
@@ -1069,7 +1069,7 @@ function stepShoot(){
     'Grey card checked: about 40–45 IRE on the waveform.',
     'Slate is readable in a small thumbnail.'
   ];
-  return head(7,'Shoot the <em>ladder.</em>','Check off the list below. Shoot the takes from top to bottom. Check off each take as soon as it is recorded. If anything moves, stop, lock it again, and reshoot.')+
+  return head(7,'Shoot the <em>ladder.</em>','Check off the list below. Shoot the takes in any order. Your group decides. Check off each take as soon as it is recorded. If anything moves, stop, lock it again, and reshoot.')+
   now(`Recording and logging all 15 takes in <b>${esc(profiles()[curProf()])}</b>.`,'A take that isn’t slated and logged can’t be used.','all 15 takes are checked off.')+
   profTabs()+
   `<h2>Before the first take</h2><div class="card">${cl.map((t,i)=>chk(`checklist.${pi}_${i}`,t)).join('')}</div>
@@ -1077,13 +1077,12 @@ function stepShoot(){
   <h2>Take log <span class="pill ${done===RUNGS.length?'ok':'neutral'}">${done} of ${RUNGS.length} recorded</span></h2>
   <p class="hint">Settings come from your ladder. When scrims change, spot-meter the grey card with the meter on the N settings. Type the real reading. The page shows where that take really landed.</p>
   <div class="tbl-wrap cards"><table>
-   <thead><tr><th>Take #</th><th class="rung">Take · what to write on the slate</th><th>Record for</th><th>Recorded?</th><th>Grey card spot reading after scrim change</th><th>What the waveform showed</th><th>Verdict</th></tr></thead>
+   <thead><tr><th class="rung">Take · what to write on the slate</th><th>Record for</th><th>Recorded?</th><th>Grey card spot reading after scrim change</th><th>What the waveform showed</th><th>Verdict</th></tr></thead>
    <tbody>${rows.map((r,i)=>{
      const k=rk(r.o), path=`takes.${pi}.${k}`, t=T[k]||{};
      const inc=parseReading(t.inc); let trueOff='';
      if(inc!=null){ const tr=log2(r.t/L.t0)+(inc-p.sN)+(p.sN-r.s); trueOff=`<div class="how">really landed at <b>${fmtO(tr)}</b>${Math.abs(tr-r.o)>0.15?' ⚠︎ off from the plan':''}</div>`; }
      return `<tr class="${Math.abs(r.o)<EPS?'isN':''}">
-       <td class="mono num">${i+1}</td>
        <td class="rung wide"><div class="rung mono">${fmtO(r.o)}</div><div class="slate how">${esc(r.slate)}</div></td>
        <td class="mono" data-l="Record for">${r.rec} sec</td>
        <td data-l="Recorded?"><input type="checkbox" style="width:22px;height:22px;accent-color:var(--ok)" data-bind="${path}.shot" data-r="1" ${t.shot?'checked':''} aria-label="Recorded ${fmtO(r.o)}"></td>
@@ -1584,7 +1583,7 @@ setInterval(()=>{ if(syncReady) pushChanges(); },5000);
 render(); startSync();
 /* When a new version is published, open pages reload themselves (work is already saved).
    Never mid-typing: waits until no box is being edited. */
-const BUILD='20261228-180000';
+const BUILD='20261228-190000';
 let updatePending=false;
 function maybeReload(){
   const a=document.activeElement, typing=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT');
