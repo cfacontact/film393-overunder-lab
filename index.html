@@ -1226,8 +1226,8 @@ function stepPacket(){
   const L=ladder(), g=S.group, c=S.cam, ps=profiles();
   const f=v=>v?(v==='none'?'held to the end':fmtO(Number(v))):'—';
   const members=g.members.filter(m=>m.name).map(m=>`${esc(m.name)}${m.role?` <span class="muted">(${esc(m.role.split(':')[0])})</span>`:''}`).join(', ');
-  let html=head(12,'Your <em>packet.</em>','Everything below is your hand-in (D1–D4). Save it as a PDF and upload it to Blackboard. Then export the group file so every member keeps a copy.')+
-  now('Putting everything into one document to hand in.','This is what gets graded, and you will use it on your own shoots.','the PDF is on Blackboard and every member has the group file.')+
+  let html=head(12,'Your <em>packet.</em>','This is your whole test in one place. Save it as a PDF. Bring it on Tuesday. Then export the group file so every member keeps a copy.')+
+  now('Putting everything into one document.','Tuesday’s Backlot shoot starts from these numbers.','the PDF is saved and every member has the group file.')+
   `<div class="row noprint" style="margin:10px 0 24px">
     <button class="btn primary" data-act="print">Print / Save as PDF</button>
     <button class="btn" data-act="export">Export group file</button>
@@ -1241,7 +1241,7 @@ function stepPacket(){
     <p style="margin:8px 0 0" class="mono">${esc(c.name||'camera not entered')} · Exposure Index ${esc(c.ei)} · ${esc(c.wb)}K · ${esc(c.lens||'lens not entered')} · N ${L?fmtT(L.p.sN):'—'} · profile: ${esc(ps[0])}</p></div>`;
   if(L&&L.base.ready){
     const {rows,base,p}=L;
-    html+=`<h2>D1 · The ladder and slates</h2><p class="hint">Starting settings at N: ${fmtT(p.sN)} · ${p.speed?fmtDen(360*p.F0/base.A0):fmtAng(base.A0)} shutter · ${fmtFps(p.F0)} frames per second · scrims in the light: ${[base.D0?base.D0+' double'+(base.D0>1?'s':''):'',base.G0?base.G0+' single'+(base.G0>1?'s':''):''].filter(Boolean).join(' + ')||'none'}. Lit so the grey card spot-meters ${fmtT(p.sN)}, meter on the same settings.</p>
+    html+=`<h2>1 · The ladder and slates</h2><p class="hint">Starting settings at N: ${fmtT(p.sN)} · ${p.speed?fmtDen(360*p.F0/base.A0):fmtAng(base.A0)} shutter · ${fmtFps(p.F0)} frames per second · scrims in the light: ${[base.D0?base.D0+' double'+(base.D0>1?'s':''):'',base.G0?base.G0+' single'+(base.G0>1?'s':''):''].filter(Boolean).join(' + ')||'none'}. Lit so the grey card spot-meters ${fmtT(p.sN)}, meter on the same settings.</p>
     <div class="tbl-wrap"><table><thead><tr><th>Take</th><th>T-stop</th><th>Shutter</th><th>Frame rate</th><th>Scrims (double + single)</th><th>Record for</th><th>Math check</th><th>Meter says</th></tr></thead><tbody>
     ${rows.map(r=>`<tr class="${Math.abs(r.o)<EPS?'isN':''}"><td class="rung">${fmtO(r.o)}</td><td class="mono">${esc(irisLabel(r.s,p.sN))}</td><td class="mono">${r.complete?(p.speed?fmtDen(r.den):fmtAng(r.angle)):'—'}</td><td class="mono">${fmtFps(r.F)}</td><td class="mono">${r.D??'—'} + ${r.G??'—'}</td><td class="mono">${r.rec} sec</td><td>${!r.complete?'not filled in':(r.match&&!r.problems.length?'✓':'✗')}</td><td class="mono">${r.complete?fmtT(r.meterRec):'—'}</td></tr>`).join('')}
     </tbody></table></div>
@@ -1249,11 +1249,11 @@ function stepPacket(){
     const mk=S.map.markers.map(m=>({...m,s:parseReading(m.reading)})).filter(m=>m.s!=null);
     if(mk.length) html+=`<p class="hint">Frame map: ${mk.map(m=>`${esc(m.label)} ${fmtT(m.s)} (${fmtO(m.s-p.sN)})`).join(' · ')}</p>`;
   }
-  html+=`<h2 class="pagebreak">D2 · Review 1: one light</h2>`+ps.map((p,i)=>{const A=S.analysis['p'+i]||{};
+  html+=`<h2 class="pagebreak">2 · Review 1: one light</h2>`+ps.map((p,i)=>{const A=S.analysis['p'+i]||{};
     return `<div class="card"><span class="label">${esc(p)}</span><p style="margin:0">Skin loses detail at <b>${f(A.skin)}</b> · fabrics stop at <b>${f(A.fabric)}</b> · last acceptable bright take <b>${f(A.hi)}</b> · shadows crush at <b>${f(A.crush)}</b> · most flattering dark take <b>${f(A.flatter)}</b> · skin smoothest at <b>${f(A.smooth)}</b></p><p style="margin:8px 0 0">Clip point log: first clip at <b>${f(A.firstClip)}</b> · shadow detail lost at <b>${f(A.shadowLost)}</b> · usable stops <b>${esc(A.usable||'—')}</b> · our group’s rating <b>${esc(A.myEI||'—')}</b></p>${A.notes?`<p style="margin:8px 0 0">${esc(A.notes)}</p>`:''}</div>`;}).join('');
-  html+=`<h2>D3 · Review 2: best light and latitude</h2>`+ps.map((p,i)=>{const A=S.analysis['p'+i]||{};const cmp=S.profileCmp['p'+i]||{};
+  html+=`<h2>3 · Review 2: best light and latitude</h2>`+ps.map((p,i)=>{const A=S.analysis['p'+i]||{};const cmp=S.profileCmp['p'+i]||{};
     return `<div class="card"><span class="label">${esc(p)}</span><p style="margin:0"><b>Assigned latitude ${A.overRec&&A.underRec?`+${fmtStops(A.overRec==='none'?5:Number(A.overRec),false)} / −${fmtStops(A.underRec==='none'?5:Math.abs(Number(A.underRec)),false)}`:'—'}</b> · colors go wrong at ${f(A.colorFalse)} · noise or banding at ${f(A.noise)} · best shadows ${f(A.bestShadow)} · smoothest highlights ${f(A.bestHi)} · best skin ${f(A.bestSkin)}</p>${cmp.roll||cmp.sat?`<p style="margin:8px 0 0">Bright areas: ${esc(cmp.roll||'—')} · Shadows: ${esc(cmp.sat||'—')}</p>`:''}${cmp.verdict?`<p style="margin:8px 0 0"><b>Verdict:</b> ${esc(cmp.verdict)}</p>`:''}</div>`;}).join('');
-  html+=`<h2>D4 · Our on-set rules</h2><div class="card key"><ol style="margin:0;padding-left:22px">${(S.rules||[]).filter(Boolean).map(r=>`<li style="margin:6px 0">${esc(r)}</li>`).join('')||'<li class="muted">No rules yet.</li>'}</ol></div>`;
+  html+=`<h2>4 · Our on-set rules</h2><div class="card key"><ol style="margin:0;padding-left:22px">${(S.rules||[]).filter(Boolean).map(r=>`<li style="margin:6px 0">${esc(r)}</li>`).join('')||'<li class="muted">No rules yet.</li>'}</ol></div>`;
   html+=`<h2 class="pagebreak">Take logs</h2>`+ps.map((p,i)=>{const T=S.takes['p'+i]||{};return `<h3>${esc(p)}</h3><div class="tbl-wrap"><table><thead><tr><th>Take</th><th>Recorded</th><th>Notes</th><th>Verdict</th></tr></thead><tbody>${RUNGS.map(o=>{const t=T[rk(o)]||{};return `<tr><td class="rung">${fmtO(o)}</td><td>${t.shot?'✓':''}</td><td>${esc(t.notes||'')}${t.inc?` <span class="muted">(grey card read ${esc(t.inc)})</span>`:''}</td><td>${({ok:'✓ still good',mid:'~ borderline',bad:'✗ broken'})[t.verdict]||''}</td></tr>`;}).join('')}</tbody></table></div>`;}).join('');
   return html;
 }
@@ -1584,7 +1584,7 @@ setInterval(()=>{ if(syncReady) pushChanges(); },5000);
 render(); startSync();
 /* When a new version is published, open pages reload themselves (work is already saved).
    Never mid-typing: waits until no box is being edited. */
-const BUILD='20261228-170000';
+const BUILD='20261228-180000';
 let updatePending=false;
 function maybeReload(){
   const a=document.activeElement, typing=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT');
